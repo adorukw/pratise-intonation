@@ -1,0 +1,371 @@
+import { PitchDetector } from 'pitchy';
+import type { RawPitchFrame, ReferenceMode } from '../domain/types';
+import { playSolfegeVoice } from './SolfegeVoice';
+
+const FFT_SIZE = 2048;
+const DETECT_INTERVAL_MS = 18;
+
+type AudioContextConstructor = new (
+  contextOptions?: AudioContextOptions,
+) => AudioContext;
+
+function getAudioContextConstructor(): AudioContextConstructor {
+  const win = window as typeof window & {
+    webkitAudioContext?: AudioContextConstructor;
+  };
+  const Constructor = window.AudioContext ?? win.webkitAudioContext;
+  if (!Constructor) {
+    throw new Error('当前浏览器不支持 Web Audio API');
+  }
+  return Constructor;
+}
+
+function describeMediaError(error: unknown): string {
+  if (!(error instanceof DOMException)) {
+    return error instanceof Error ? error.message : '麦克风初始化失败';
+  }
+
+  switch (error.name) {
+    case 'NotAllowedError':
+    case 'SecurityError':
+      return '麦克风权限被拒绝。请在浏览器地址栏的权限设置里允许麦克风。';
+    case 'NotFoundError':
+      return '没有找到可用的麦克风。请连接麦克风后重试。';
+    case 'NotReadableError':
+      return '麦克风被其他应用占用了。关闭其他录音应用后再试。';
+    case 'OverconstrainedError':
+      return '当前麦克风不支持所选参数，请换一个输入设备。';
+    default:
+      return `麦克风初始化失败：${error.message}`;
+  }
+}
+
+/**
+ * 负责 AudioContext、麦克风、参考音和音高检测循环。
+ * 检测使用 AnalyserNode + pitchy（MPM），后续可以无痛替换成 AudioWorklet。
+ */
+export class AudioEngine {
+  onFrame: ((frame: RawPitchFrame) => void) | null = null;
+
+  private ctx: AudioContext | null = null;
+  private stream: MediaStream | null = null;
+  private source: MediaStreamAudioSourceNode | null = null;
+  private highpass: BiquadFilterNode | null = null;
+  private analyser: AnalyserNode | null = null;
+  private mute: GainNode | null = null;
+  private detector: PitchDetector<Float32Array> | null = null;
+  private buffer: Float32Array<ArrayBuffer> | null = null;
+  private raf = 0;
+  private lastDetectAt = 0;
+  private detectionEnabled = true;
+  private referenceOscillator: OscillatorNode | null = null;
+  private referenceGain: GainNode | null = null;
+  private solfegeStop: (() => void) | null = null;
+
+  get isReady(): boolean {
+    return Boolean(this.ctx && this.stream && this.analyser);
+  }
+
+  get currentTime(): number {
+    return this.ctx?.currentTime ?? 0;
+  }
+
+  get sampleRate(): number {
+    return this.ctx?.sampleRate ?? 48000;
+  }
+
+  async init(deviceId?: string): Promise<void> {
+    if (!this.ctx) {
+      const Constructor = getAudioContextConstructor();
+      this.ctx = new Constructor({ latencyHint: 'interactive' });
+    }
+
+    if (this.ctx.state === 'suspended') {
+      await this.ctx.resume();
+    }
+
+    await this.openStream(deviceId);
+    this.startLoop();
+  }
+
+  async resume(): Promise<void> {
+    if (this.ctx?.state === 'suspended') {
+      await this.ctx.resume();
+    }
+  }
+
+  /** 待机时暂停检测，节省主线程和电量。 */
+  setDetectionEnabled(enabled: boolean): void {
+    this.detectionEnabled = enabled;
+  }
+
+  async changeDevice(deviceId?: string): Promise<void> {
+    if (!this.ctx) {
+      await this.init(deviceId);
+      return;
+    }
+    await this.openStream(deviceId);
+    this.startLoop();
+  }
+
+  async listInputDevices(): Promise<MediaDeviceInfo[]> {
+    if (!navigator.mediaDevices?.enumerateDevices) return [];
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    return devices.filter((device) => device.kind === 'audioinput');
+  }
+
+  playReference(
+    hz: number,
+    midi: number,
+    duration = 1.5,
+    volume = 0.25,
+    mode: ReferenceMode = 'solfege',
+  ): number {
+    if (!this.ctx) return 0;
+
+    this.stopReference();
+
+    const ctx = this.ctx;
+    const startAt = ctx.currentTime + 0.035;
+
+    if (mode === 'solfege') {
+      try {
+        const handle = playSolfegeVoice(
+          ctx,
+          midi,
+          hz,
+          startAt,
+          duration,
+          volume,
+        );
+        this.solfegeStop = handle.stop;
+        return handle.endTime;
+      } catch {
+        // 如果共振峰合成在当前浏览器失败，退回到纯音
+      }
+    }
+
+    const endAt = startAt + duration;
+
+    const oscillator = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    // 带少量谐波的音色，比纯正弦更容易判断音高
+    const real = new Float32Array([0, 0, 0, 0, 0, 0]);
+    const imag = new Float32Array([0, 1, 0.52, 0.26, 0.14, 0.08]);
+    oscillator.setPeriodicWave(ctx.createPeriodicWave(real, imag));
+    oscillator.frequency.setValueAtTime(hz, startAt);
+
+    gain.gain.setValueAtTime(0.0001, startAt);
+    gain.gain.exponentialRampToValueAtTime(
+      Math.max(0.0001, volume),
+      startAt + 0.025,
+    );
+    gain.gain.setValueAtTime(
+      Math.max(0.0001, volume),
+      Math.max(startAt + 0.03, endAt - 0.09),
+    );
+    gain.gain.exponentialRampToValueAtTime(0.0001, endAt);
+
+    oscillator.connect(gain).connect(ctx.destination);
+    oscillator.start(startAt);
+    oscillator.stop(endAt + 0.04);
+
+    this.referenceOscillator = oscillator;
+    this.referenceGain = gain;
+
+    oscillator.onended = () => {
+      if (this.referenceOscillator === oscillator) {
+        this.referenceOscillator = null;
+        this.referenceGain = null;
+      }
+    };
+
+    return endAt;
+  }
+
+  async playReferenceAndWait(
+    hz: number,
+    midi: number,
+    duration = 1.5,
+    volume = 0.25,
+    mode: ReferenceMode = 'solfege',
+  ): Promise<void> {
+    this.playReference(hz, midi, duration, volume, mode);
+    await new Promise<void>((resolve) => {
+      window.setTimeout(resolve, duration * 1000 + 220);
+    });
+  }
+
+  stopReference(): void {
+    if (this.solfegeStop) {
+      this.solfegeStop();
+      this.solfegeStop = null;
+    }
+
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    if (this.referenceGain) {
+      try {
+        this.referenceGain.gain.cancelScheduledValues(now);
+        this.referenceGain.gain.setValueAtTime(
+          Math.max(0.0001, this.referenceGain.gain.value),
+          now,
+        );
+        this.referenceGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.04);
+      } catch {
+        // 节点可能已经结束
+      }
+    }
+
+    if (this.referenceOscillator) {
+      try {
+        this.referenceOscillator.stop(now + 0.05);
+      } catch {
+        // 已经停止
+      }
+      this.referenceOscillator = null;
+    }
+
+    this.referenceGain = null;
+  }
+
+  dispose(): void {
+    this.stopReference();
+    cancelAnimationFrame(this.raf);
+    this.raf = 0;
+    this.stream?.getTracks().forEach((track) => track.stop());
+    this.stream = null;
+    this.source?.disconnect();
+    this.source = null;
+    this.highpass?.disconnect();
+    this.highpass = null;
+    this.analyser?.disconnect();
+    this.analyser = null;
+    this.mute?.disconnect();
+    this.mute = null;
+    if (this.ctx) {
+      void this.ctx.close();
+      this.ctx = null;
+    }
+  }
+
+  private async openStream(deviceId?: string): Promise<void> {
+    if (!this.ctx) {
+      throw new Error('AudioContext 尚未初始化');
+    }
+
+    if (!navigator.mediaDevices?.getUserMedia) {
+      throw new Error('当前页面无法访问麦克风，请使用 HTTPS 或 localhost。');
+    }
+
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          deviceId: deviceId ? { exact: deviceId } : undefined,
+          channelCount: { ideal: 1 },
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false,
+        },
+      });
+    } catch (error) {
+      throw new Error(describeMediaError(error));
+    }
+
+    this.stream?.getTracks().forEach((track) => track.stop());
+    this.stream = stream;
+
+    if (!this.analyser) {
+      this.highpass = this.ctx.createBiquadFilter();
+      this.highpass.type = 'highpass';
+      this.highpass.frequency.value = 70;
+      this.highpass.Q.value = 0.7;
+
+      this.analyser = this.ctx.createAnalyser();
+      this.analyser.fftSize = FFT_SIZE;
+      this.analyser.smoothingTimeConstant = 0;
+
+      this.mute = this.ctx.createGain();
+      this.mute.gain.value = 0;
+
+      this.highpass.connect(this.analyser);
+      // 一些浏览器需要节点连到 destination 才会持续拉取数据；
+      // 用 0 增益避免麦克风声音被播放出来。
+      this.analyser.connect(this.mute).connect(this.ctx.destination);
+
+      this.buffer = new Float32Array(FFT_SIZE);
+      this.detector = PitchDetector.forFloat32Array(FFT_SIZE);
+      this.detector.clarityThreshold = 0.85;
+      this.detector.minVolumeAbsolute = 0.0025;
+    }
+
+    this.source?.disconnect();
+    this.source = this.ctx.createMediaStreamSource(stream);
+    this.source.connect(this.highpass!);
+  }
+
+  private startLoop(): void {
+    if (this.raf) return;
+    this.lastDetectAt = 0;
+
+    const loop = (now: number) => {
+      this.raf = requestAnimationFrame(loop);
+
+      if (!this.detectionEnabled) return;
+      if (now - this.lastDetectAt < DETECT_INTERVAL_MS) return;
+      this.lastDetectAt = now;
+      this.detect();
+    };
+
+    this.raf = requestAnimationFrame(loop);
+  }
+
+  private detect(): void {
+    const ctx = this.ctx;
+    const analyser = this.analyser;
+    const detector = this.detector;
+    const buffer = this.buffer;
+
+    if (!ctx || !analyser || !detector || !buffer) return;
+
+    analyser.getFloatTimeDomainData(buffer);
+
+    let sum = 0;
+    for (let i = 0; i < buffer.length; i++) {
+      sum += buffer[i] * buffer[i];
+    }
+    const rms = Math.sqrt(sum / buffer.length);
+
+    let f0 = 0;
+    let clarity = 0;
+
+    if (rms > 0.0025) {
+      try {
+        [f0, clarity] = detector.findPitch(buffer, ctx.sampleRate);
+      } catch {
+        f0 = 0;
+        clarity = 0;
+      }
+
+      if (
+        !Number.isFinite(f0) ||
+        f0 < 55 ||
+        f0 > 1600 ||
+        !Number.isFinite(clarity)
+      ) {
+        f0 = 0;
+      }
+    }
+
+    this.onFrame?.({
+      t: ctx.currentTime,
+      wallT: performance.now() / 1000,
+      f0,
+      clarity,
+      rms,
+    });
+  }
+}
