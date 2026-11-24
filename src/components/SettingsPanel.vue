@@ -56,7 +56,6 @@ function resetSettings(): void {
       <aside class="settings-panel" role="dialog" aria-modal="true" aria-label="设置">
         <header class="settings-head">
           <div>
-            <span class="eyebrow">Preferences</span>
             <h2>练习设置</h2>
           </div>
           <button
@@ -239,8 +238,8 @@ function resetSettings(): void {
   z-index: 50;
   display: flex;
   justify-content: flex-end;
-  background: rgba(3, 6, 9, 0.62);
-  backdrop-filter: blur(4px);
+  background: rgba(24, 25, 28, 0.3);
+  backdrop-filter: blur(3px);
 }
 
 .settings-panel {
@@ -249,9 +248,9 @@ function resetSettings(): void {
   overflow-y: auto;
   border-left: 1px solid var(--border);
   background:
-    radial-gradient(circle at 100% 0%, rgba(45, 212, 191, 0.08), transparent 35%),
-    #0d131a;
-  box-shadow: -24px 0 70px rgba(0, 0, 0, 0.45);
+    radial-gradient(circle at 100% 0%, rgba(0, 174, 236, 0.07), transparent 35%),
+    #fff;
+  box-shadow: -18px 0 50px rgba(24, 25, 28, 0.16);
 }
 
 .settings-head {
@@ -261,9 +260,9 @@ function resetSettings(): void {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  padding: 24px 24px 18px;
+  padding: 22px 22px 16px;
   border-bottom: 1px solid var(--border);
-  background: rgba(13, 19, 26, 0.9);
+  background: rgba(255, 255, 255, 0.92);
   backdrop-filter: blur(10px);
 }
 
@@ -282,26 +281,26 @@ h2 {
 }
 
 .close-btn {
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   border: 1px solid var(--border);
-  border-radius: 10px;
-  background: transparent;
+  border-radius: 9px;
+  background: #fff;
   color: var(--muted);
-  font-size: 22px;
+  font-size: 21px;
   line-height: 1;
   cursor: pointer;
   transition: 160ms ease;
 }
 
 .close-btn:hover {
-  color: var(--text);
-  border-color: var(--border-strong);
-  background: rgba(255, 255, 255, 0.03);
+  color: var(--teal);
+  border-color: rgba(0, 174, 236, 0.4);
+  background: var(--blue-soft);
 }
 
 .settings-body {
-  padding: 22px 24px 40px;
+  padding: 18px 22px 36px;
 }
 
 .setting-group {
@@ -329,10 +328,10 @@ h2 {
 
 .field select {
   min-width: 140px;
-  padding: 8px 10px;
+  padding: 7px 9px;
   border: 1px solid var(--border);
-  border-radius: 9px;
-  background: #111a23;
+  border-radius: 8px;
+  background: #fff;
   color: var(--text);
   font: inherit;
   outline: none;
@@ -398,7 +397,7 @@ h2 {
   width: 42px;
   height: 24px;
   border-radius: 999px;
-  background: #26313d;
+  background: #e3e5e7;
   transition: 180ms ease;
 }
 
@@ -410,23 +409,24 @@ h2 {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: #91a3b5;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(24, 25, 28, 0.18);
   transition: 180ms ease;
 }
 
 .switch-row input:focus-visible + .switch {
-  outline: 2px solid color-mix(in srgb, var(--teal) 70%, white);
+  outline: 2px solid rgba(0, 174, 236, 0.7);
   outline-offset: 3px;
 }
 
 .switch-row input:checked + .switch {
-  background: color-mix(in srgb, var(--teal) 30%, #26313d);
+  background: var(--teal);
 }
 
 .switch-row input:checked + .switch::after {
   transform: translateX(18px);
-  background: var(--teal);
-  box-shadow: 0 0 10px rgba(45, 212, 191, 0.5);
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16);
 }
 
 .range-row {
@@ -497,10 +497,10 @@ h2 {
 .headphone-note {
   display: flex;
   gap: 10px;
-  padding: 13px;
-  border: 1px solid color-mix(in srgb, var(--amber) 22%, var(--border));
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--amber) 7%, transparent);
+  padding: 12px;
+  border: 1px solid rgba(251, 114, 153, 0.2);
+  border-radius: 10px;
+  background: var(--pink-soft);
 }
 
 .headphone-note p {
@@ -512,11 +512,11 @@ h2 {
 
 .reset-btn {
   width: 100%;
-  margin-top: 18px;
-  padding: 10px;
+  margin-top: 16px;
+  padding: 9px;
   border: 1px solid var(--border);
-  border-radius: 10px;
-  background: transparent;
+  border-radius: 9px;
+  background: #fff;
   color: var(--muted);
   font: inherit;
   font-size: 11px;
@@ -524,8 +524,9 @@ h2 {
 }
 
 .reset-btn:hover {
-  color: var(--text);
-  border-color: var(--border-strong);
+  color: var(--teal);
+  border-color: rgba(0, 174, 236, 0.4);
+  background: var(--blue-soft);
 }
 
 .drawer-enter-active,

@@ -174,11 +174,31 @@ function onKeydown(event: KeyboardEvent): void {
     return;
   }
 
-  if (showSettings.value) return;
+  if (showSettings.value || event.repeat) return;
 
   const element = event.target as HTMLElement | null;
   const tag = element?.tagName?.toLowerCase();
   if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
+
+  // 高频操作：R 重听参考、A 再试一次、N / → 下一题
+  if (event.code === 'KeyR') {
+    event.preventDefault();
+    if (target.value) void retry();
+    return;
+  }
+
+  if (event.code === 'KeyA') {
+    event.preventDefault();
+    void retry();
+    return;
+  }
+
+  if (event.code === 'KeyN' || event.code === 'ArrowRight') {
+    event.preventDefault();
+    void startRandom();
+    return;
+  }
 
   // 按钮自己会处理空格/回车；避免和全局快捷键重复触发
   if (element?.closest('button')) return;
@@ -186,9 +206,6 @@ function onKeydown(event: KeyboardEvent): void {
   if (event.code === 'Space') {
     event.preventDefault();
     void primaryAction();
-  } else if (event.code === 'ArrowRight') {
-    event.preventDefault();
-    void startRandom();
   }
 }
 
@@ -239,16 +256,27 @@ onBeforeUnmount(() => {
       <a class="brand" href="./" aria-label="Intone 首页">
         <span class="brand-mark" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none">
-            <path
-              d="M4 14a8 8 0 0 1 16 0"
+            <rect
+              x="3.2"
+              y="7.2"
+              width="17.6"
+              height="12.8"
+              rx="3.2"
               stroke="currentColor"
-              stroke-width="1.8"
-              stroke-linecap="round"
+              stroke-width="1.7"
             />
             <path
-              d="M7 18v-3M12 18v-6M17 18v-4"
+              d="M8.1 7 5.7 3.6M15.9 7l2.4-3.4"
               stroke="currentColor"
-              stroke-width="1.8"
+              stroke-width="1.6"
+              stroke-linecap="round"
+            />
+            <circle cx="8.5" cy="12.2" r="1.15" fill="currentColor" />
+            <circle cx="15.5" cy="12.2" r="1.15" fill="currentColor" />
+            <path
+              d="M9 16c1.7 1.05 4.3 1.05 6 0"
+              stroke="currentColor"
+              stroke-width="1.5"
               stroke-linecap="round"
             />
           </svg>
@@ -292,7 +320,7 @@ onBeforeUnmount(() => {
       <section class="practice-panel panel">
         <div class="panel-head">
           <div class="target-block">
-            <span class="eyebrow">Target note</span>
+            <span class="eyebrow">目标音</span>
             <div class="target-line">
               <h1 :class="{ placeholder: !target }">
                 {{ target?.name ?? '♪' }}
@@ -319,6 +347,7 @@ onBeforeUnmount(() => {
               @click="startRandom"
             >
               {{ micReady ? '随机出题' : '开始练习' }}
+              <kbd>N</kbd>
             </button>
             <button
               v-if="target"
@@ -328,6 +357,7 @@ onBeforeUnmount(() => {
               @click="retry"
             >
               重听参考
+              <kbd>R</kbd>
             </button>
           </div>
         </div>
@@ -339,50 +369,75 @@ onBeforeUnmount(() => {
           </button>
         </div>
 
-        <TunerGauge
-          :frame="currentFrame"
-          :target="target"
-          :tolerance="settings.toleranceCents"
-          :octave-agnostic="settings.octaveAgnostic"
-          :show-solfege="settings.showSolfege"
-          :state="state"
-        />
-
-        <div
-          v-if="state === 'armed' || state === 'listening'"
-          class="listen-timer"
-          :class="{ waiting: state === 'armed' }"
-        >
-          <span class="listen-label">
-            {{ state === 'listening' ? '检测中' : '等待发声' }}
-          </span>
-          <div class="listen-track" aria-hidden="true">
-            <i :style="{ width: `${timerPercent}%` }"></i>
+        <div class="stage">
+          <div class="stage-gauge">
+            <TunerGauge
+              :frame="currentFrame"
+              :target="target"
+              :tolerance="settings.toleranceCents"
+              :octave-agnostic="settings.octaveAgnostic"
+              :show-solfege="settings.showSolfege"
+              :state="state"
+            />
           </div>
-          <span class="listen-time">
-            {{
-              state === 'listening'
-                ? `${listeningElapsed.toFixed(1)} / ${settings.evaluationSeconds.toFixed(1)}s`
-                : `唱稳后开始计时 · ${settings.evaluationSeconds.toFixed(1)}s`
-            }}
-          </span>
-        </div>
 
-        <div class="track-head">
-          <span class="section-label">音高轨迹</span>
-          <span class="track-legend">
-            <i></i>
-            绿色区域为 ±{{ settings.toleranceCents }}¢ 目标带
-          </span>
-        </div>
+          <div class="stage-track">
+            <div class="track-head">
+              <span class="section-label">音高轨迹</span>
+              <span class="track-legend">
+                <i></i>
+                蓝色区域为 ±{{ settings.toleranceCents }}¢ 目标带
+              </span>
+            </div>
 
-        <PitchTrack
-          :frames="frames"
-          :target-hz="targetHz"
-          :tolerance="settings.toleranceCents"
-          :octave-agnostic="settings.octaveAgnostic"
-          :state="state"
-        />
+            <PitchTrack
+              :frames="frames"
+              :target-hz="targetHz"
+              :tolerance="settings.toleranceCents"
+              :octave-agnostic="settings.octaveAgnostic"
+              :state="state"
+            />
+
+            <div class="timer-slot">
+              <div
+                v-if="state === 'armed' || state === 'listening'"
+                class="listen-timer"
+                :class="{ waiting: state === 'armed' }"
+              >
+                <span class="listen-label">
+                  {{ state === 'listening' ? '检测中' : '等待发声' }}
+                </span>
+                <div class="listen-track" aria-hidden="true">
+                  <i :style="{ width: `${timerPercent}%` }"></i>
+                </div>
+                <span class="listen-time">
+                  {{
+                    state === 'listening'
+                      ? `${listeningElapsed.toFixed(1)} / ${settings.evaluationSeconds.toFixed(1)}s`
+                      : `唱稳后计时 · ${settings.evaluationSeconds.toFixed(1)}s`
+                  }}
+                </span>
+              </div>
+              <div v-else class="listen-timer waiting idle-timer">
+                <span class="listen-label">
+                  {{
+                    state === 'playing'
+                      ? '听参考音'
+                      : state === 'result'
+                        ? '评分完成'
+                        : '检测时长'
+                  }}
+                </span>
+                <div class="listen-track" aria-hidden="true">
+                  <i style="width: 0"></i>
+                </div>
+                <span class="listen-time">
+                  {{ settings.evaluationSeconds.toFixed(1) }}s
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
 
         <PianoKeyboard
           :low-midi="settings.lowMidi"
@@ -393,8 +448,9 @@ onBeforeUnmount(() => {
           @play="startNote"
         />
 
-        <div v-if="micReady" class="control-bar">
+        <div class="control-bar">
           <button
+            v-if="micReady"
             type="button"
             class="btn btn-primary btn-large"
             :disabled="isInitializing"
@@ -406,16 +462,28 @@ onBeforeUnmount(() => {
               aria-hidden="true"
             ></span>
             {{ primaryLabel }}
+            <kbd v-if="state === 'result'">N</kbd>
           </button>
+          <span v-else class="control-placeholder">
+            🎧 戴好耳机，点击上方「开始练习」
+          </span>
 
-          <span class="shortcut-hint">空格开始 / 停止 · → 下一题</span>
+          <span class="shortcut-hint">
+            <kbd>Space</kbd> 开始 / 停止
+            <span>·</span>
+            <kbd>R</kbd> 重听
+            <span>·</span>
+            <kbd>A</kbd> 再试
+            <span>·</span>
+            <kbd>N</kbd> 下一题
+          </span>
         </div>
       </section>
 
       <aside class="sidebar">
         <div v-if="!micReady" class="welcome-card panel">
           <span class="welcome-icon" aria-hidden="true">🎧</span>
-          <span class="eyebrow">Start here</span>
+          <span class="eyebrow">开始之前</span>
           <h2>先戴耳机，再开始</h2>
           <p>
             这个工具会播放参考音，同时用麦克风听你唱。外放会让两者混在一起，所以请使用耳机。
@@ -447,7 +515,7 @@ onBeforeUnmount(() => {
 
         <div v-else class="live-card panel">
           <div class="live-head">
-            <span class="eyebrow">Live session</span>
+            <span class="eyebrow">练习状态</span>
             <span class="live-state" :class="statusTone">
               <i></i>{{ statusLabel }}
             </span>

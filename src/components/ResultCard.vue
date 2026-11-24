@@ -153,9 +153,11 @@ const targetSummary = computed(() => {
     <div class="result-actions">
       <button type="button" class="btn btn-ghost" @click="emit('retry')">
         再试一次
+        <kbd>A</kbd>
       </button>
       <button type="button" class="btn btn-primary" @click="emit('next')">
         下一题
+        <kbd>N</kbd>
         <span aria-hidden="true">→</span>
       </button>
     </div>
@@ -167,18 +169,22 @@ const targetSummary = computed(() => {
   --result-color: var(--teal);
   position: relative;
   overflow: hidden;
-  padding: 22px;
-  border: 1px solid color-mix(in srgb, var(--result-color) 30%, var(--border));
-  border-radius: 22px;
-  background:
-    radial-gradient(
-      circle at 100% 0%,
-      color-mix(in srgb, var(--result-color) 14%, transparent),
-      transparent 55%
-    ),
-    linear-gradient(180deg, rgba(21, 30, 41, 0.9), rgba(14, 20, 27, 0.9));
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.22);
-  animation: result-in 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: var(--shadow);
+  animation: result-in 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.result-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--result-color), var(--pink));
 }
 
 .result-card.excellent {
@@ -186,15 +192,15 @@ const targetSummary = computed(() => {
 }
 
 .result-card.good {
-  --result-color: var(--blue);
+  --result-color: var(--green);
 }
 
 .result-card.fair {
-  --result-color: var(--amber);
+  --result-color: #ff976a;
 }
 
 .result-card.off {
-  --result-color: var(--red);
+  --result-color: var(--pink);
 }
 
 .result-card.no-voice {
@@ -210,37 +216,34 @@ const targetSummary = computed(() => {
 
 .eyebrow {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 9.5px;
   letter-spacing: 0.16em;
   text-transform: uppercase;
 }
 
 h2 {
-  margin: 4px 0 4px;
+  margin: 4px 0 3px;
   font-family: var(--font-display);
-  font-size: 30px;
+  font-size: 26px;
   letter-spacing: -0.03em;
 }
 
 .result-target {
   margin: 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 11px;
 }
-
-
 
 .score-ring {
   flex: 0 0 auto;
-  width: 84px;
-  height: 84px;
+  width: 74px;
+  height: 74px;
   padding: 4px;
   border-radius: 50%;
   background: conic-gradient(
     var(--result-color) var(--score),
-    rgba(143, 161, 179, 0.13) 0
+    #eef1f4 0
   );
-  box-shadow: 0 0 26px color-mix(in srgb, var(--result-color) 22%, transparent);
 }
 
 .score-inner {
@@ -251,72 +254,74 @@ h2 {
   width: 100%;
   height: 100%;
   border-radius: 50%;
-  background: #101821;
+  background: #fff;
 }
 
 .score-inner strong {
-  font-size: 25px;
+  font-size: 22px;
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
 
 .score-inner span {
-  margin-top: 2px;
+  margin-top: 1px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 9px;
 }
 
 .feedback {
-  margin: 18px 0;
-  padding: 11px 13px;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--result-color) 8%, transparent);
+  margin: 13px 0;
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--result-color) 7%, #f8fafc);
   color: var(--text-secondary);
-  font-size: 12.5px;
-  line-height: 1.7;
+  font-size: 11.5px;
+  line-height: 1.6;
 }
 
 .metric-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: 6px;
   margin: 0;
 }
 
 .metric {
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: rgba(11, 15, 20, 0.35);
+  padding: 8px 10px;
+  border: 1px solid #edf0f2;
+  border-radius: 9px;
+  background: #f8fafc;
 }
 
 .metric dt {
   color: var(--muted);
-  font-size: 10px;
+  font-size: 9.5px;
 }
 
 .metric dd {
-  margin: 3px 0 0;
-  font-size: 16px;
+  margin: 2px 0 0;
+  font-size: 15px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
 .score-window-note {
-  margin: 11px 0 0;
+  margin: 9px 0 0;
   color: var(--muted);
-  font-size: 9.5px;
-  opacity: 0.72;
+  font-size: 9px;
+  opacity: 0.75;
 }
 
 .result-actions {
   display: flex;
-  gap: 9px;
-  margin-top: 18px;
+  gap: 8px;
+  margin-top: 13px;
 }
 
 .result-actions .btn {
   flex: 1;
+  min-height: 34px;
+  font-size: 11.5px;
 }
 
 @keyframes result-in {

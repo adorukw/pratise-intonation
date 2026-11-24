@@ -21,7 +21,7 @@ const bestScore = computed(() =>
     : 0,
 );
 
-const recent = computed(() => props.history.slice(0, 5));
+const recent = computed(() => props.history.slice(0, 4));
 
 const timeFormatter = new Intl.DateTimeFormat('zh-CN', {
   hour: '2-digit',
@@ -37,7 +37,6 @@ function formatTime(timestamp: number): string {
   <section class="history-card">
     <header class="card-head">
       <div>
-        <span class="eyebrow">Practice log</span>
         <h3>练习记录</h3>
       </div>
       <button
@@ -98,10 +97,11 @@ function formatTime(timestamp: number): string {
 
 <style scoped>
 .history-card {
-  padding: 18px;
+  padding: 16px;
   border: 1px solid var(--border);
-  border-radius: 18px;
-  background: linear-gradient(180deg, rgba(21, 30, 41, 0.6), rgba(14, 20, 27, 0.48));
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: var(--shadow);
 }
 
 .card-head {
@@ -113,14 +113,14 @@ function formatTime(timestamp: number): string {
 
 .eyebrow {
   color: var(--muted);
-  font-size: 10px;
+  font-size: 9px;
   letter-spacing: 0.18em;
   text-transform: uppercase;
 }
 
 h3 {
-  margin: 4px 0 0;
-  font-size: 15px;
+  margin: 3px 0 0;
+  font-size: 14px;
   font-weight: 600;
 }
 
@@ -135,23 +135,23 @@ h3 {
 }
 
 .clear-btn:hover {
-  color: var(--red);
+  color: var(--pink);
 }
 
 .stat-row {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 7px;
-  margin: 15px 0;
+  gap: 6px;
+  margin: 12px 0;
 }
 
 .stat {
   display: flex;
   flex-direction: column;
-  padding: 9px 9px 8px;
-  border: 1px solid var(--border);
-  border-radius: 11px;
-  background: rgba(11, 15, 20, 0.35);
+  padding: 8px;
+  border: 1px solid #edf0f2;
+  border-radius: 9px;
+  background: #f8fafc;
 }
 
 .stat span {
@@ -160,8 +160,8 @@ h3 {
 }
 
 .stat strong {
-  margin-top: 2px;
-  font-size: 20px;
+  margin-top: 1px;
+  font-size: 18px;
   font-variant-numeric: tabular-nums;
   line-height: 1.1;
 }
@@ -187,9 +187,9 @@ h3 {
   grid-template-columns: 68px 1fr auto auto;
   align-items: center;
   gap: 8px;
-  padding: 7px 2px;
-  border-bottom: 1px solid rgba(34, 48, 65, 0.55);
-  font-size: 11px;
+  padding: 6px 2px;
+  border-bottom: 1px solid #f0f2f4;
+  font-size: 10.5px;
 }
 
 .history-item:last-child {
@@ -222,15 +222,15 @@ h3 {
 }
 
 .history-grade.good {
-  color: var(--blue);
+  color: var(--green);
 }
 
 .history-grade.fair {
-  color: var(--amber);
+  color: #ff976a;
 }
 
 .history-grade.off {
-  color: var(--red);
+  color: var(--pink);
 }
 
 .history-score {

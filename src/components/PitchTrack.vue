@@ -16,12 +16,12 @@ const canvas = ref<HTMLCanvasElement | null>(null);
 
 const WINDOW_SECONDS = 8;
 const COLORS = {
-  teal: '#2dd4bf',
-  amber: '#fbbf24',
-  blue: '#60a5fa',
-  muted: '#8fa1b3',
-  grid: 'rgba(143, 161, 179, 0.14)',
-  border: 'rgba(143, 161, 179, 0.18)',
+  teal: '#00aeec',
+  amber: '#fb7299',
+  blue: '#7c8cf8',
+  muted: '#9499a0',
+  grid: 'rgba(148, 153, 160, 0.16)',
+  border: 'rgba(148, 153, 160, 0.24)',
 };
 
 let raf = 0;
@@ -106,10 +106,10 @@ function draw(): void {
     const top = centsToY(tolerance);
     const bottom = centsToY(-tolerance);
 
-    ctx.fillStyle = 'rgba(45, 212, 191, 0.09)';
+    ctx.fillStyle = 'rgba(0, 174, 236, 0.08)';
     ctx.fillRect(padding.left, top, plotWidth, bottom - top);
 
-    ctx.strokeStyle = 'rgba(45, 212, 191, 0.42)';
+    ctx.strokeStyle = 'rgba(0, 174, 236, 0.42)';
     ctx.lineWidth = 1;
     ctx.setLineDash([5, 5]);
     ctx.beginPath();
@@ -120,7 +120,7 @@ function draw(): void {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    ctx.fillStyle = 'rgba(45, 212, 191, 0.78)';
+    ctx.fillStyle = 'rgba(0, 143, 189, 0.86)';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'bottom';
     ctx.fillText(`目标带 ±${tolerance}¢`, padding.left + 8, top - 4);
@@ -222,7 +222,7 @@ function draw(): void {
   }
 
   // 当前时间线
-  ctx.strokeStyle = 'rgba(232, 238, 245, 0.18)';
+  ctx.strokeStyle = 'rgba(24, 25, 28, 0.1)';
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(padding.left + plotWidth, padding.top);
@@ -253,13 +253,15 @@ onBeforeUnmount(() => {
 <style scoped>
 .pitch-track {
   position: relative;
+  flex: 1 1 auto;
   width: 100%;
-  height: 230px;
-  border-radius: 18px;
-  background:
-    linear-gradient(180deg, rgba(21, 30, 41, 0.72), rgba(11, 15, 20, 0.36)),
-    radial-gradient(circle at 50% 0%, rgba(45, 212, 191, 0.06), transparent 60%);
+  min-height: 150px;
+  height: auto;
   border: 1px solid var(--border);
+  border-radius: 12px;
+  background:
+    linear-gradient(180deg, #fbfdff, #f5f9fc),
+    radial-gradient(circle at 50% 0%, rgba(0, 174, 236, 0.04), transparent 60%);
   overflow: hidden;
 }
 
@@ -269,9 +271,17 @@ onBeforeUnmount(() => {
   height: 100%;
 }
 
+@media (max-width: 1023px) {
+  .pitch-track {
+    height: 200px;
+    flex: 0 0 200px;
+  }
+}
+
 @media (max-width: 640px) {
   .pitch-track {
-    height: 190px;
+    height: 180px;
+    flex-basis: 180px;
   }
 }
 </style>

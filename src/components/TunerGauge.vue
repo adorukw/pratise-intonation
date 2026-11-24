@@ -197,22 +197,25 @@ const octaveHint = computed(() => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  min-height: 300px;
-  padding: 18px 18px 10px;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0 4px;
 }
 
 .gauge::before {
   content: '';
   position: absolute;
-  inset: 12% 18% 18%;
+  inset: 10% 20% 22%;
   border-radius: 999px;
   background: radial-gradient(
     circle,
-    color-mix(in srgb, var(--accent) 16%, transparent),
+    color-mix(in srgb, var(--accent) 13%, transparent),
     transparent 70%
   );
   filter: blur(18px);
-  opacity: 0.8;
+  opacity: 0.65;
   pointer-events: none;
   transition: background 220ms ease;
 }
@@ -223,29 +226,29 @@ const octaveHint = computed(() => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  min-height: 132px;
+  min-height: 80px;
 }
 
 .gauge-eyebrow {
   color: var(--muted);
-  font-size: 12px;
-  letter-spacing: 0.18em;
+  font-size: 9px;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
 }
 
 .note-line {
   display: flex;
-  align-items: baseline;
-  gap: 12px;
-  margin-top: 2px;
+  align-items: center;
+  gap: 8px;
+  margin-top: 1px;
 }
 
 .detected-note {
   font-family: var(--font-display);
-  font-size: clamp(52px, 8vw, 76px);
-  font-weight: 700;
+  font-size: clamp(36px, 3.4vw, 46px);
+  font-weight: 800;
   line-height: 1;
-  letter-spacing: -0.04em;
+  letter-spacing: -0.045em;
   color: var(--text);
   transition: color 180ms ease, opacity 180ms ease;
 }
@@ -257,18 +260,18 @@ const octaveHint = computed(() => {
 
 .detected-hz {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 10px;
   font-variant-numeric: tabular-nums;
 }
 
 .solfege-badge {
   align-self: center;
-  padding: 4px 9px;
-  border: 1px solid color-mix(in srgb, var(--teal) 30%, var(--border));
+  padding: 3px 8px;
+  border: 1px solid rgba(0, 174, 236, 0.24);
   border-radius: 999px;
-  background: color-mix(in srgb, var(--teal) 9%, transparent);
-  color: var(--teal);
-  font-size: 13px;
+  background: var(--blue-soft);
+  color: #0095c3;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.02em;
   line-height: 1;
@@ -278,37 +281,37 @@ const octaveHint = computed(() => {
 .cents-line {
   display: flex;
   align-items: baseline;
-  gap: 10px;
-  margin-top: 8px;
+  gap: 8px;
+  margin-top: 4px;
   color: var(--accent);
   transition: color 180ms ease;
 }
 
 .cents-line strong {
-  font-size: 24px;
+  font-size: 19px;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
 }
 
 .cents-line span {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 10px;
 }
 
 .octave-hint {
-  margin-top: 4px;
-  padding: 3px 9px;
+  margin-top: 2px;
+  padding: 2px 8px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--amber) 14%, transparent);
-  color: var(--amber);
-  font-size: 11px;
+  background: var(--pink-soft);
+  color: #e35d84;
+  font-size: 9.5px;
 }
 
 .gauge-svg {
   position: relative;
   z-index: 1;
-  width: min(100%, 430px);
-  margin-top: -8px;
+  width: min(100%, 38vh);
+  margin-top: -4px;
   overflow: visible;
 }
 
@@ -376,7 +379,7 @@ const octaveHint = computed(() => {
 }
 
 .gauge.sharp {
-  --accent: var(--amber);
+  --accent: var(--pink);
 }
 
 .gauge.flat {
@@ -384,10 +387,30 @@ const octaveHint = computed(() => {
 }
 
 .gauge.playing {
-  --accent: var(--violet);
+  --accent: var(--teal);
 }
 
 .gauge.idle {
   --accent: var(--muted);
+}
+
+@media (min-width: 1024px) and (min-height: 820px) {
+  .gauge-readout {
+    min-height: 92px;
+  }
+
+  .detected-note {
+    font-size: clamp(42px, 3.7vw, 54px);
+  }
+
+  .gauge-svg {
+    width: min(100%, 44vh);
+  }
+}
+
+@media (max-width: 1023px) {
+  .gauge-svg {
+    width: min(100%, 320px);
+  }
 }
 </style>

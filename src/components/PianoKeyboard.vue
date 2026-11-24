@@ -179,7 +179,7 @@ function keyClasses(midi: number) {
 .keyboard-block {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 6px;
 }
 
 .keyboard-head,
@@ -189,7 +189,7 @@ function keyClasses(midi: number) {
   justify-content: space-between;
   gap: 12px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 10px;
 }
 
 .keyboard-head span:first-child {
@@ -211,14 +211,14 @@ function keyClasses(midi: number) {
 .keyboard-scroll {
   overflow-x: auto;
   overflow-y: hidden;
-  padding: 2px 0 10px;
+  padding: 2px 0 6px;
   scrollbar-width: thin;
   scrollbar-color: var(--border) transparent;
 }
 
 .keyboard {
   position: relative;
-  height: 150px;
+  height: 118px;
   margin: 0 auto;
   user-select: none;
   touch-action: manipulation;
@@ -236,20 +236,21 @@ function keyClasses(midi: number) {
 
 .piano-key.white {
   width: 36px;
-  height: 150px;
+  height: 118px;
   z-index: 1;
-  border-right: 1px solid #c4ced8;
-  border-radius: 0 0 7px 7px;
-  background: linear-gradient(180deg, #f6f9fc 0%, #e8eef4 72%, #d9e2ea 100%);
+  border-right: 1px solid #e1e6eb;
+  border-bottom: 1px solid #dfe4e9;
+  border-radius: 0 0 6px 6px;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 70%, #eef2f6 100%);
   box-shadow:
-    inset 0 -8px 10px rgba(40, 56, 71, 0.08),
-    0 1px 0 rgba(255, 255, 255, 0.8);
-  color: #5f7183;
+    inset 0 -6px 8px rgba(24, 25, 28, 0.035),
+    0 1px 2px rgba(24, 25, 28, 0.04);
+  color: #61666d;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: flex-end;
-  padding-bottom: 9px;
+  padding-bottom: 7px;
   transition:
     transform 80ms ease,
     background 160ms ease,
@@ -257,7 +258,7 @@ function keyClasses(midi: number) {
 }
 
 .piano-key.white:hover {
-  background: linear-gradient(180deg, #ffffff 0%, #eef4f9 72%, #e2eaf2 100%);
+  background: linear-gradient(180deg, #ffffff 0%, #f2faff 70%, #e6f6ff 100%);
 }
 
 .piano-key.white:active {
@@ -266,13 +267,13 @@ function keyClasses(midi: number) {
 
 .piano-key.black {
   width: 24px;
-  height: 94px;
+  height: 74px;
   z-index: 3;
   border-radius: 0 0 5px 5px;
-  background: linear-gradient(180deg, #26313d 0%, #111820 60%, #0a0e13 100%);
+  background: linear-gradient(180deg, #3a414b 0%, #252a31 55%, #171a1f 100%);
   box-shadow:
-    inset 0 -5px 6px rgba(0, 0, 0, 0.55),
-    0 3px 5px rgba(0, 0, 0, 0.38);
+    inset 0 -4px 5px rgba(0, 0, 0, 0.45),
+    0 2px 4px rgba(24, 25, 28, 0.24);
   transition:
     transform 80ms ease,
     background 160ms ease,
@@ -284,63 +285,63 @@ function keyClasses(midi: number) {
 }
 
 .piano-key.target.white {
-  background: linear-gradient(180deg, #e8fffb 0%, #c9faf1 68%, #a7f3e8 100%);
+  background: linear-gradient(180deg, #f0fbff 0%, #d9f5ff 68%, #b9ebff 100%);
   box-shadow:
-    inset 0 -8px 10px rgba(13, 148, 136, 0.1),
-    0 0 0 2px rgba(45, 212, 191, 0.7),
-    0 0 18px rgba(45, 212, 191, 0.3);
-  color: #0f766e;
+    inset 0 -6px 8px rgba(0, 174, 236, 0.08),
+    0 0 0 2px rgba(0, 174, 236, 0.72),
+    0 0 18px rgba(0, 174, 236, 0.2);
+  color: #0077a8;
 }
 
 .piano-key.target.black {
-  background: linear-gradient(180deg, #2dd4bf 0%, #0d9488 70%, #0f766e 100%);
+  background: linear-gradient(180deg, #35c6f2 0%, #00a1d6 65%, #008cbb 100%);
   box-shadow:
-    inset 0 -5px 6px rgba(0, 0, 0, 0.2),
-    0 0 0 2px rgba(45, 212, 191, 0.55),
-    0 0 16px rgba(45, 212, 191, 0.35);
+    inset 0 -4px 5px rgba(0, 0, 0, 0.16),
+    0 0 0 2px rgba(0, 174, 236, 0.55),
+    0 0 14px rgba(0, 174, 236, 0.26);
 }
 
 .piano-key.in-tune.white {
   box-shadow:
-    inset 0 -8px 10px rgba(13, 148, 136, 0.1),
-    0 0 0 2px rgba(45, 212, 191, 0.9),
-    0 0 26px rgba(45, 212, 191, 0.5);
+    inset 0 -6px 8px rgba(0, 174, 236, 0.08),
+    0 0 0 2px rgba(0, 174, 236, 0.9),
+    0 0 24px rgba(0, 174, 236, 0.33);
 }
 
 .key-solfege {
-  font-size: 9px;
+  font-size: 8.5px;
   font-weight: 700;
-  color: #0f766e;
+  color: #00a1d6;
   opacity: 0.9;
   pointer-events: none;
 }
 
 .key-label {
-  font-size: 10px;
+  font-size: 9px;
   font-weight: 600;
-  opacity: 0.75;
+  opacity: 0.72;
   pointer-events: none;
 }
 
 .key-dot {
   position: absolute;
-  bottom: 30px;
+  bottom: 25px;
   left: 50%;
   width: 7px;
   height: 7px;
   margin-left: -3.5px;
   border-radius: 50%;
-  background: var(--blue);
-  box-shadow: 0 0 10px rgba(96, 165, 250, 0.8);
+  background: var(--pink);
+  box-shadow: 0 0 0 3px rgba(251, 114, 153, 0.16);
   pointer-events: none;
 }
 
 .black .key-dot {
-  bottom: 12px;
+  bottom: 10px;
 }
 
 .with-solfege .white .key-dot {
-  bottom: 42px;
+  bottom: 36px;
 }
 
 .keyboard-foot {
@@ -365,7 +366,7 @@ function keyClasses(midi: number) {
 }
 
 .legend-dot.detected {
-  background: var(--blue);
+  background: var(--pink);
 }
 
 .keyboard-tip {
