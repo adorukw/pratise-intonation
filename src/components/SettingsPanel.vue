@@ -46,7 +46,17 @@ function onDeviceChange(event: Event): void {
 }
 
 function resetSettings(): void {
-  settings.value = { ...DEFAULT_SETTINGS, inputDeviceId: settings.value.inputDeviceId };
+  const current = settings.value;
+  settings.value = {
+    ...DEFAULT_SETTINGS,
+    inputDeviceId: current.inputDeviceId,
+    // 模式与练习内容不属于音频/显示设置，恢复默认时保留
+    practiceMode: current.practiceMode,
+    scaleRootMidi: current.scaleRootMidi,
+    scaleType: current.scaleType,
+    scaleDirection: current.scaleDirection,
+    customScoreText: current.customScoreText,
+  };
 }
 </script>
 
@@ -98,7 +108,7 @@ function resetSettings(): void {
             </label>
 
             <label class="field volume-field duration-field">
-              <span>检测时长</span>
+              <span>单音检测时长</span>
               <input
                 v-model.number="settings.evaluationSeconds"
                 type="range"
@@ -109,7 +119,8 @@ function resetSettings(): void {
               <b>{{ settings.evaluationSeconds.toFixed(1) }}s</b>
             </label>
             <p class="hint">
-              唱够这个时间后自动评分；评分取最后约 1.5 秒的稳定段，给起音和找音留出时间。
+              只影响单音模式；音阶和曲谱模式按曲谱里的音符时长进行。
+              单音评分取最后约 1.5 秒的稳定段。
             </p>
 
             <label class="switch-row">

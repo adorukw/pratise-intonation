@@ -31,6 +31,11 @@ const timeFormatter = new Intl.DateTimeFormat('zh-CN', {
 function formatTime(timestamp: number): string {
   return timeFormatter.format(new Date(timestamp));
 }
+
+function entrySolfege(entry: HistoryEntry): string {
+  if (entry.targetSolfege === '') return '';
+  return entry.targetSolfege ?? solfegeForMidi(entry.targetMidi);
+}
 </script>
 
 <template>
@@ -69,10 +74,13 @@ function formatTime(timestamp: number): string {
 
     <ul v-if="recent.length" class="history-list">
       <li v-for="entry in recent" :key="entry.id" class="history-item">
-        <span class="history-note">
+        <span class="history-note" :title="entry.targetName">
           {{ entry.targetName }}
-          <small v-if="showSolfege" class="history-solfege">
-            {{ solfegeForMidi(entry.targetMidi) }}
+          <small
+            v-if="showSolfege && entrySolfege(entry)"
+            class="history-solfege"
+          >
+            {{ entrySolfege(entry) }}
           </small>
         </span>
         <span
@@ -200,8 +208,10 @@ h3 {
   display: flex;
   align-items: baseline;
   gap: 4px;
+  overflow: hidden;
   font-weight: 600;
   color: var(--text-secondary);
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 

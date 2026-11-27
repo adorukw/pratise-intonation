@@ -1,6 +1,57 @@
 import { PitchDetector } from 'pitchy';
-import type { RawPitchFrame, ReferenceMode } from '../domain/types';
+import type {
+  RawPitchFrame,
+  ReferenceMode,
+  SequenceTone,
+} from '../domain/types';
 import { playSolfegeVoice } from './SolfegeVoice';
+
+interface VoiceStopHandle {
+  stop: (at?: number) => void;
+}
+
+function scheduleTone(
+  ctx: AudioContext,
+  hz: number,
+  startAt: number,
+  duration: number,
+  volume: number,
+  destination: AudioNode,
+): VoiceStopHandle {
+  const oscillator = ctx.createOscillator();
+  const gain = ctx.createGain();
+  const endAt = startAt + Math.max(0.12, duration);
+  const peak = Math.max(0.0001, volume);
+
+  oscillator.type = 'triangle';
+  oscillator.frequency.setValueAtTime(hz, startAt);
+
+  gain.gain.setValueAtTime(0.0001, startAt);
+  gain.gain.exponentialRampToValueAtTime(peak, startAt + 0.02);
+  gain.gain.setValueAtTime(peak, Math.max(startAt + 0.03, endAt - 0.06));
+  gain.gain.exponentialRampToValueAtTime(0.0001, endAt);
+
+  oscillator.connect(gain).connect(destination);
+  oscillator.start(startAt);
+  oscillator.stop(endAt + 0.03);
+
+  return {
+    stop: (at = ctx.currentTime) => {
+      const stopAt = Math.max(at, startAt + 0.005);
+      try {
+        gain.gain.cancelScheduledValues(stopAt);
+        gain.gain.setTargetAtTime(0.0001, stopAt, 0.015);
+      } catch {
+        // 已经结束
+      }
+      try {
+        oscillator.stop(stopAt + 0.06);
+      } catch {
+        // 已经停止
+      }
+    },
+  };
+}
 
 const FFT_SIZE = 2048;
 const DETECT_INTERVAL_MS = 18;
@@ -61,6 +112,7 @@ export class AudioEngine {
   private referenceOscillator: OscillatorNode | null = null;
   private referenceGain: GainNode | null = null;
   private solfegeStop: (() => void) | null = null;
+  private sequenceStop: (() => void) | null = null;
 
   get isReady(): boolean {
     return Boolean(this.ctx && this.stream && this.analyser);
@@ -197,7 +249,70 @@ export class AudioEngine {
     });
   }
 
+  playSequence(
+    tones: SequenceTone[],
+    volume = 0.25,
+    mode: ReferenceMode = 'solfege',
+  ): number {
+    if (!this.ctx || !tones.length) return 0;
+
+    this.stopReference();
+    const ctx = this.ctx;
+    const startAt = ctx.currentTime + 0.04;
+    const stops: VoiceStopHandle[] = [];
+    let cursor = startAt;
+
+    for (const tone of tones) {
+      const duration = Math.max(0.12, tone.duration * 0.92);
+      if (mode === 'solfege') {
+        try {
+          stops.push(
+            playSolfegeVoice(
+              ctx,
+              tone.midi,
+              tone.hz,
+              cursor,
+              duration,
+              volume,
+            ),
+          );
+          cursor += tone.duration;
+          continue;
+        } catch {
+          // 合成失败时退回纯音
+        }
+      }
+
+      stops.push(
+        scheduleTone(ctx, tone.hz, cursor, duration, volume, ctx.destination),
+      );
+      cursor += tone.duration;
+    }
+
+    this.sequenceStop = () => {
+      for (const handle of stops) handle.stop();
+    };
+    return cursor;
+  }
+
+  async playSequenceAndWait(
+    tones: SequenceTone[],
+    volume = 0.25,
+    mode: ReferenceMode = 'solfege',
+  ): Promise<void> {
+    const total = tones.reduce((sum, tone) => sum + tone.duration, 0);
+    this.playSequence(tones, volume, mode);
+    await new Promise<void>((resolve) => {
+      window.setTimeout(resolve, total * 1000 + 260);
+    });
+  }
+
   stopReference(): void {
+    if (this.sequenceStop) {
+      this.sequenceStop();
+      this.sequenceStop = null;
+    }
+
     if (this.solfegeStop) {
       this.solfegeStop();
       this.solfegeStop = null;

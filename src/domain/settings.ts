@@ -1,4 +1,5 @@
 import { clamp, midiToName } from './notes';
+import { DEFAULT_SCORE_TEXT } from './score';
 import type { Settings } from './types';
 
 const SETTINGS_KEY = 'intonation.settings.v1';
@@ -10,6 +11,11 @@ export const DEFAULT_SETTINGS: Settings = {
   octaveAgnostic: true,
   showSolfege: true,
   referenceMode: 'solfege',
+  practiceMode: 'single',
+  scaleRootMidi: 60,
+  scaleType: 'major',
+  scaleDirection: 'up',
+  customScoreText: DEFAULT_SCORE_TEXT,
   lowMidi: 48, // C3
   highMidi: 84, // C6
   inputDeviceId: '',
@@ -66,6 +72,28 @@ export function loadSettings(): Settings {
           : DEFAULT_SETTINGS.showSolfege,
       referenceMode:
         value.referenceMode === 'tone' ? 'tone' : 'solfege',
+      practiceMode:
+        value.practiceMode === 'scale' || value.practiceMode === 'score'
+          ? value.practiceMode
+          : 'single',
+      scaleRootMidi: clamp(
+        Math.round(Number(value.scaleRootMidi) || 60),
+        48,
+        72,
+      ),
+      scaleType:
+        value.scaleType === 'minor' || value.scaleType === 'pentatonic'
+          ? value.scaleType
+          : 'major',
+      scaleDirection:
+        value.scaleDirection === 'down' || value.scaleDirection === 'updown'
+          ? value.scaleDirection
+          : 'up',
+      customScoreText:
+        typeof value.customScoreText === 'string' &&
+        value.customScoreText.trim()
+          ? value.customScoreText
+          : DEFAULT_SCORE_TEXT,
       lowMidi,
       highMidi,
       inputDeviceId:

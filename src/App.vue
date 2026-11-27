@@ -10,21 +10,40 @@ import HistoryCard from './components/HistoryCard.vue';
 import PianoKeyboard from './components/PianoKeyboard.vue';
 import PitchTrack from './components/PitchTrack.vue';
 import ResultCard from './components/ResultCard.vue';
+import ScoreEditor from './components/ScoreEditor.vue';
+import ScoreTrack from './components/ScoreTrack.vue';
+import SequenceResultCard from './components/SequenceResultCard.vue';
 import SettingsPanel from './components/SettingsPanel.vue';
 import TunerGauge from './components/TunerGauge.vue';
 import { usePracticeSession } from './composables/usePracticeSession';
 import { formatHz } from './domain/notes';
+import {
+  DIRECTION_LABELS,
+  SCALE_DIRECTION_OPTIONS,
+  SCALE_LABELS,
+  SCALE_ROOT_OPTIONS,
+  SCALE_TYPE_OPTIONS,
+} from './domain/score';
 import { loadSettings, saveSettings } from './domain/settings';
 import { solfegeForMidi } from './domain/solfege';
+import type { PracticeMode } from './domain/types';
 
 const settings = ref(loadSettings());
 const showSettings = ref(false);
+const showScoreEditor = ref(false);
 
 const {
   state,
+  mode,
   target,
   currentFrame,
   result,
+  sequenceResult,
+  activeScore,
+  activeDuration,
+  customScoreError,
+  currentNoteIndex,
+  sequenceStartedAt,
   error,
   micReady,
   isInitializing,
@@ -38,14 +57,32 @@ const {
   averageScore,
   startNote,
   startRandom,
+  startActiveSequence,
   retry,
   finishAttempt,
+  finishSequence,
+  setMode,
+  applyCustomScore,
   cancelSession,
   changeDevice,
   refreshDevices,
   clearError,
   clearHistory,
 } = usePracticeSession(settings);
+
+const modeOptions: { value: PracticeMode; label: string }[] = [
+  { value: 'single', label: '单音' },
+  { value: 'scale', label: '音阶' },
+  { value: 'score', label: '曲谱' },
+];
+
+const isSequence = computed(() => mode.value !== 'single');
+const isSequenceRunning = computed(
+  () =>
+    state.value === 'playing' ||
+    state.value === 'armed' ||
+    state.value === 'listening',
+);
 
 watch(
   settings,
@@ -67,8 +104,54 @@ const targetSolfege = computed(() =>
   target.value ? solfegeForMidi(target.value.midi) : '',
 );
 
+const targetEyebrow = computed(() => {
+  if (mode.value === 'scale') return '音阶练习';
+  if (mode.value === 'score') return '曲谱练习';
+  return '目标音';
+});
+
+const sequenceSubtitle = computed(() => {
+  if (!isSequence.value) return '';
+  if (mode.value === 'score' && customScoreError.value) {
+    return customScoreError.value;
+  }
+
+  const score = activeScore.value;
+  if (!score) return '还没有可练习的音符';
+
+  const count = score.notes.length;
+  if (
+    state.value === 'listening' ||
+    state.value === 'result'
+  ) {
+    return `${score.title} · 第 ${Math.max(1, currentNoteIndex.value + 1)}/${count} 音`;
+  }
+  return `${score.title} · ${count} 个音`;
+});
+
+const targetSubtitle = computed(() =>
+  isSequence.value ? sequenceSubtitle.value : targetHint.value,
+);
+
 const primaryLabel = computed(() => {
   if (isInitializing.value) return '正在连接麦克风…';
+
+  if (isSequence.value) {
+    switch (state.value) {
+      case 'playing':
+        return '停止';
+      case 'armed':
+        return '取消等待';
+      case 'listening':
+        return '结束并评分';
+      case 'result':
+        return '再练一次';
+      default:
+        if (!activeScore.value) return '曲谱无效';
+        return mode.value === 'scale' ? '开始唱音阶' : '开始唱曲谱';
+    }
+  }
+
   switch (state.value) {
     case 'playing':
       return '停止';
@@ -91,6 +174,23 @@ const showStopButton = computed(
 );
 
 const liveMessage = computed(() => {
+  if (isSequence.value) {
+    switch (state.value) {
+      case 'playing':
+        return '先听一遍参考旋律，结束后从第一个音开始跟唱。';
+      case 'armed':
+        return '从第一个音开始唱，跟着蓝色目标音走。';
+      case 'listening':
+        return '跟着轨迹唱，蓝色表示准确，粉色表示有偏差。';
+      case 'result':
+        return '看看逐音结果，再跟着轨迹练一次。';
+      default:
+        return mode.value === 'scale'
+          ? '选好音阶后点击开始，先听参考再跟唱。'
+          : '编辑好曲谱后点击开始，先听参考再跟唱。';
+    }
+  }
+
   switch (state.value) {
     case 'playing':
       return '先听准参考音的音高，结束后就可以开始唱。';
@@ -138,6 +238,22 @@ const timerPercent = computed(() =>
 async function primaryAction(): Promise<void> {
   if (isInitializing.value) return;
 
+  if (isSequence.value) {
+    switch (state.value) {
+      case 'playing':
+      case 'armed':
+        cancelSession();
+        break;
+      case 'listening':
+        finishSequence('manual');
+        break;
+      case 'result':
+      default:
+        await startActiveSequence();
+    }
+    return;
+  }
+
   switch (state.value) {
     case 'playing':
     case 'armed':
@@ -158,6 +274,16 @@ async function primaryAction(): Promise<void> {
   }
 }
 
+function openScoreEditor(): void {
+  if (isSequenceRunning.value) return;
+  showScoreEditor.value = true;
+}
+
+function handleApplyScore(text: string): void {
+  const error = applyCustomScore(text);
+  if (!error) showScoreEditor.value = false;
+}
+
 function handleClearHistory(): void {
   if (window.confirm('清空本机的练习记录？')) {
     clearHistory();
@@ -166,7 +292,9 @@ function handleClearHistory(): void {
 
 function onKeydown(event: KeyboardEvent): void {
   if (event.code === 'Escape') {
-    if (showSettings.value) {
+    if (showScoreEditor.value) {
+      showScoreEditor.value = false;
+    } else if (showSettings.value) {
       showSettings.value = false;
     } else if (showStopButton.value) {
       cancelSession();
@@ -174,17 +302,19 @@ function onKeydown(event: KeyboardEvent): void {
     return;
   }
 
-  if (showSettings.value || event.repeat) return;
+  if (showScoreEditor.value || showSettings.value || event.repeat) return;
 
   const element = event.target as HTMLElement | null;
   const tag = element?.tagName?.toLowerCase();
   if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
   if (event.metaKey || event.ctrlKey || event.altKey) return;
 
-  // 高频操作：R 重听参考、A 再试一次、N / → 下一题
+  // 高频操作：R 重听参考、A 再试一次、N / → 下一题（单音模式）
   if (event.code === 'KeyR') {
     event.preventDefault();
-    if (target.value) void retry();
+    if (mode.value === 'single' ? target.value : activeScore.value) {
+      void retry();
+    }
     return;
   }
 
@@ -196,7 +326,7 @@ function onKeydown(event: KeyboardEvent): void {
 
   if (event.code === 'KeyN' || event.code === 'ArrowRight') {
     event.preventDefault();
-    void startRandom();
+    if (mode.value === 'single') void startRandom();
     return;
   }
 
@@ -287,6 +417,20 @@ onBeforeUnmount(() => {
         </span>
       </a>
 
+      <nav class="mode-tabs" aria-label="练习模式">
+        <button
+          v-for="option in modeOptions"
+          :key="option.value"
+          type="button"
+          class="mode-tab"
+          :class="{ active: mode === option.value }"
+          :aria-pressed="mode === option.value"
+          @click="setMode(option.value)"
+        >
+          {{ option.label }}
+        </button>
+      </nav>
+
       <div class="top-actions">
         <span class="status-pill" :class="statusTone">
           <i class="status-dot"></i>
@@ -320,7 +464,7 @@ onBeforeUnmount(() => {
       <section class="practice-panel panel">
         <div class="panel-head">
           <div class="target-block">
-            <span class="eyebrow">目标音</span>
+            <span class="eyebrow">{{ targetEyebrow }}</span>
             <div class="target-line">
               <h1 :class="{ placeholder: !target }">
                 {{ target?.name ?? '♪' }}
@@ -332,33 +476,63 @@ onBeforeUnmount(() => {
                 {{ targetSolfege }}
               </span>
               <span class="target-hz">
-                {{ target ? formatHz(target.hz) : '选一个音开始' }}
+                {{
+                  target
+                    ? formatHz(target.hz)
+                    : isSequence
+                      ? '准备曲谱'
+                      : '选一个音开始'
+                }}
               </span>
             </div>
-            <p class="target-sub">{{ targetHint }}</p>
+            <p class="target-sub">{{ targetSubtitle }}</p>
           </div>
 
           <div class="target-actions">
-            <button
-              type="button"
-              class="btn"
-              :class="micReady ? 'btn-ghost' : 'btn-primary'"
-              :disabled="isInitializing"
-              @click="startRandom"
-            >
-              {{ micReady ? '随机出题' : '开始练习' }}
-              <kbd>N</kbd>
-            </button>
-            <button
-              v-if="target"
-              type="button"
-              class="btn btn-ghost"
-              :disabled="isInitializing"
-              @click="retry"
-            >
-              重听参考
-              <kbd>R</kbd>
-            </button>
+            <template v-if="mode === 'single'">
+              <button
+                type="button"
+                class="btn"
+                :class="micReady ? 'btn-ghost' : 'btn-primary'"
+                :disabled="isInitializing"
+                @click="startRandom"
+              >
+                {{ micReady ? '随机出题' : '开始练习' }}
+                <kbd>N</kbd>
+              </button>
+              <button
+                v-if="target"
+                type="button"
+                class="btn btn-ghost"
+                :disabled="isInitializing"
+                @click="retry"
+              >
+                重听参考
+                <kbd>R</kbd>
+              </button>
+            </template>
+
+            <template v-else>
+              <button
+                v-if="mode === 'score'"
+                type="button"
+                class="btn btn-ghost"
+                :disabled="isSequenceRunning"
+                @click="openScoreEditor"
+              >
+                编辑曲谱
+              </button>
+              <button
+                v-if="activeScore"
+                type="button"
+                class="btn btn-ghost"
+                :disabled="isInitializing"
+                @click="retry"
+              >
+                重听参考
+                <kbd>R</kbd>
+              </button>
+            </template>
           </div>
         </div>
 
@@ -383,18 +557,35 @@ onBeforeUnmount(() => {
 
           <div class="stage-track">
             <div class="track-head">
-              <span class="section-label">音高轨迹</span>
+              <span class="section-label">
+                {{ isSequence ? '曲谱轨迹' : '音高轨迹' }}
+              </span>
               <span class="track-legend">
                 <i></i>
-                蓝色区域为 ±{{ settings.toleranceCents }}¢ 目标带
+                {{
+                  isSequence
+                    ? '蓝色准确 · 粉色偏差'
+                    : `蓝色区域为 ±${settings.toleranceCents}¢ 目标带`
+                }}
               </span>
             </div>
 
             <PitchTrack
+              v-if="mode === 'single'"
               :frames="frames"
               :target-hz="targetHz"
               :tolerance="settings.toleranceCents"
               :octave-agnostic="settings.octaveAgnostic"
+              :state="state"
+            />
+            <ScoreTrack
+              v-else
+              :notes="activeScore?.notes ?? []"
+              :frames="frames"
+              :start-time="sequenceStartedAt"
+              :elapsed="listeningElapsed"
+              :current-index="currentNoteIndex"
+              :tolerance="settings.toleranceCents"
               :state="state"
             />
 
@@ -413,8 +604,12 @@ onBeforeUnmount(() => {
                 <span class="listen-time">
                   {{
                     state === 'listening'
-                      ? `${listeningElapsed.toFixed(1)} / ${settings.evaluationSeconds.toFixed(1)}s`
-                      : `唱稳后计时 · ${settings.evaluationSeconds.toFixed(1)}s`
+                      ? isSequence
+                        ? `${listeningElapsed.toFixed(1)} / ${activeDuration.toFixed(1)}s`
+                        : `${listeningElapsed.toFixed(1)} / ${settings.evaluationSeconds.toFixed(1)}s`
+                      : isSequence
+                        ? `从第一个音开始 · ${activeDuration.toFixed(1)}s`
+                        : `唱稳后计时 · ${settings.evaluationSeconds.toFixed(1)}s`
                   }}
                 </span>
               </div>
@@ -425,14 +620,20 @@ onBeforeUnmount(() => {
                       ? '听参考音'
                       : state === 'result'
                         ? '评分完成'
-                        : '检测时长'
+                        : isSequence
+                          ? '曲谱时长'
+                          : '检测时长'
                   }}
                 </span>
                 <div class="listen-track" aria-hidden="true">
                   <i style="width: 0"></i>
                 </div>
                 <span class="listen-time">
-                  {{ settings.evaluationSeconds.toFixed(1) }}s
+                  {{
+                    isSequence
+                      ? `${activeDuration.toFixed(1)}s`
+                      : `${settings.evaluationSeconds.toFixed(1)}s`
+                  }}
                 </span>
               </div>
             </div>
@@ -440,6 +641,7 @@ onBeforeUnmount(() => {
         </div>
 
         <PianoKeyboard
+          v-if="mode === 'single'"
           :low-midi="settings.lowMidi"
           :high-midi="settings.highMidi"
           :target-midi="targetMidi"
@@ -448,12 +650,91 @@ onBeforeUnmount(() => {
           @play="startNote"
         />
 
+        <div v-else class="sequence-toolbar">
+          <template v-if="mode === 'scale'">
+            <label class="seq-field">
+              <span>根音</span>
+              <select
+                v-model.number="settings.scaleRootMidi"
+                :disabled="isSequenceRunning"
+              >
+                <option
+                  v-for="option in SCALE_ROOT_OPTIONS"
+                  :key="option.midi"
+                  :value="option.midi"
+                >
+                  {{ option.name }}
+                </option>
+              </select>
+            </label>
+
+            <label class="seq-field">
+              <span>音阶</span>
+              <select
+                v-model="settings.scaleType"
+                :disabled="isSequenceRunning"
+              >
+                <option
+                  v-for="type in SCALE_TYPE_OPTIONS"
+                  :key="type"
+                  :value="type"
+                >
+                  {{ SCALE_LABELS[type] }}
+                </option>
+              </select>
+            </label>
+
+            <label class="seq-field">
+              <span>方向</span>
+              <select
+                v-model="settings.scaleDirection"
+                :disabled="isSequenceRunning"
+              >
+                <option
+                  v-for="direction in SCALE_DIRECTION_OPTIONS"
+                  :key="direction"
+                  :value="direction"
+                >
+                  {{ DIRECTION_LABELS[direction] }}
+                </option>
+              </select>
+            </label>
+
+            <span class="seq-summary">
+              {{ activeScore?.title ?? '音阶' }}
+              <b>
+                {{ activeScore?.notes.length ?? 0 }} 音 ·
+                {{ activeDuration.toFixed(1) }}s
+              </b>
+            </span>
+          </template>
+
+          <template v-else>
+            <span class="seq-summary">
+              {{ activeScore?.title ?? '曲谱格式待修正' }}
+              <b v-if="activeScore">
+                {{ activeScore.notes.length }} 音 ·
+                {{ activeDuration.toFixed(1) }}s
+              </b>
+            </span>
+
+            <span class="seq-notes" v-if="activeScore">
+              {{ activeScore.notes.slice(0, 10).map((note) => note.name).join(' ') }}
+              <em v-if="activeScore.notes.length > 10">…</em>
+            </span>
+
+            <span v-if="customScoreError" class="seq-error">
+              {{ customScoreError }}
+            </span>
+          </template>
+        </div>
+
         <div class="control-bar">
           <button
-            v-if="micReady"
+            v-if="micReady || isSequence"
             type="button"
             class="btn btn-primary btn-large"
-            :disabled="isInitializing"
+            :disabled="isInitializing || (isSequence && !activeScore)"
             @click="primaryAction"
           >
             <span
@@ -462,13 +743,13 @@ onBeforeUnmount(() => {
               aria-hidden="true"
             ></span>
             {{ primaryLabel }}
-            <kbd v-if="state === 'result'">N</kbd>
+            <kbd v-if="state === 'result' && mode === 'single'">N</kbd>
           </button>
           <span v-else class="control-placeholder">
             🎧 戴好耳机，点击上方「开始练习」
           </span>
 
-          <span class="shortcut-hint">
+          <span v-if="mode === 'single'" class="shortcut-hint">
             <kbd>Space</kbd> 开始 / 停止
             <span>·</span>
             <kbd>R</kbd> 重听
@@ -476,6 +757,13 @@ onBeforeUnmount(() => {
             <kbd>A</kbd> 再试
             <span>·</span>
             <kbd>N</kbd> 下一题
+          </span>
+          <span v-else class="shortcut-hint">
+            <kbd>Space</kbd> 开始 / 停止
+            <span>·</span>
+            <kbd>R</kbd> 重听
+            <span>·</span>
+            <kbd>A</kbd> 重练
           </span>
         </div>
       </section>
@@ -496,21 +784,39 @@ onBeforeUnmount(() => {
           <button
             type="button"
             class="btn btn-primary welcome-btn"
-            :disabled="isInitializing"
-            @click="startRandom"
+            :disabled="isInitializing || (isSequence && !activeScore)"
+            @click="primaryAction"
           >
-            {{ isInitializing ? '正在请求麦克风…' : '开始练习' }}
+            {{
+              isInitializing
+                ? '正在请求麦克风…'
+                : mode === 'scale'
+                  ? '开始唱音阶'
+                  : mode === 'score'
+                    ? '开始唱曲谱'
+                    : '开始练习'
+            }}
           </button>
           <p class="privacy-note">音频只在你的浏览器里处理，不会上传。</p>
         </div>
 
         <ResultCard
-          v-else-if="result"
+          v-else-if="mode === 'single' && result"
           :result="result"
           :target="target"
           :show-solfege="settings.showSolfege"
           @retry="retry"
           @next="startRandom"
+        />
+
+        <SequenceResultCard
+          v-else-if="isSequence && sequenceResult"
+          :result="sequenceResult"
+          :title="activeScore?.title ?? '练习结果'"
+          :mode="mode === 'scale' ? 'scale' : 'score'"
+          :show-solfege="settings.showSolfege"
+          @retry="retry"
+          @edit="openScoreEditor"
         />
 
         <div v-else class="live-card panel">
@@ -529,10 +835,15 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <div class="live-tips">
+          <div v-if="mode === 'single'" class="live-tips">
             <span>· 唱「啊」或「哦」更容易检测</span>
             <span>· 不要跟着参考音一起外放</span>
             <span>· 音不准没关系，先稳住长音</span>
+          </div>
+          <div v-else class="live-tips">
+            <span>· 先完整听一遍参考，再开始跟唱</span>
+            <span>· 蓝色表示准确，粉色表示有偏差</span>
+            <span>· 先连贯唱完，再追求每个音都准</span>
           </div>
         </div>
 
@@ -558,6 +869,12 @@ onBeforeUnmount(() => {
       :mic-ready="micReady"
       @device-change="changeDevice"
       @refresh-devices="refreshDevices"
+    />
+
+    <ScoreEditor
+      v-model:open="showScoreEditor"
+      :initial-text="settings.customScoreText"
+      @apply="handleApplyScore"
     />
   </div>
 </template>

@@ -1,5 +1,12 @@
-import { centsOff, clamp, wrapCents } from './notes';
-import type { PitchFrame, ScoreResult } from './types';
+import { centsOff, clamp, midiToHz, wrapCents } from './notes';
+import { totalDuration } from './score';
+import type {
+  PitchFrame,
+  ScoreNote,
+  ScoreResult,
+  ScoreSuccess,
+  SequenceScoreResult,
+} from './types';
 
 export interface ScoreOptions {
   toleranceCents?: number;
@@ -123,6 +130,88 @@ export function evaluateAttempt(
     octaveCorrect,
     voicedRatio,
     toleranceCents,
+  };
+}
+
+export interface SequenceScoreOptions extends ScoreOptions {
+  a4?: number;
+}
+
+export function evaluateSequence(
+  frames: PitchFrame[],
+  notes: ScoreNote[],
+  startTime: number,
+  options: SequenceScoreOptions = {},
+): SequenceScoreResult {
+  const a4 = options.a4 ?? 440;
+  const duration = totalDuration(notes);
+  let cursor = 0;
+
+  const noteResults = notes.map((note) => {
+    const start = cursor;
+    const end = start + note.duration;
+    const grace = Math.min(0.12, note.duration * 0.16);
+    const segment = frames.filter(
+      (frame) =>
+        frame.t >= startTime + start + grace &&
+        frame.t <= startTime + end - grace + 0.03,
+    );
+
+    const result = evaluateAttempt(segment, midiToHz(note.midi, a4), {
+      ...options,
+      targetMidi: note.midi,
+    });
+
+    cursor = end;
+    return { note, start, end, result };
+  });
+
+  const validResults = noteResults
+    .map((item) => item.result)
+    .filter((result): result is ScoreSuccess => result.valid);
+
+  if (!validResults.length) {
+    return {
+      valid: false,
+      grade: 'no-voice',
+      noteResults,
+      validNotes: 0,
+      inTuneNotes: 0,
+      totalNotes: notes.length,
+      duration,
+    };
+  }
+
+  const score = Math.round(
+    noteResults.reduce(
+      (sum, item) => sum + (item.result.valid ? item.result.score : 0),
+      0,
+    ) / Math.max(1, notes.length),
+  );
+  const meanAbs = mean(validResults.map((result) => result.meanAbs));
+  const hitRate = mean(validResults.map((result) => result.hitRate));
+  const tolerance = options.toleranceCents ?? 20;
+  const inTuneNotes = validResults.filter(
+    (result) => result.meanAbs <= tolerance,
+  ).length;
+
+  let grade: Exclude<SequenceScoreResult['grade'], 'no-voice'>;
+  if (score >= 90) grade = 'excellent';
+  else if (score >= 75) grade = 'good';
+  else if (score >= 60) grade = 'fair';
+  else grade = 'off';
+
+  return {
+    valid: true,
+    score,
+    grade,
+    noteResults,
+    validNotes: validResults.length,
+    inTuneNotes,
+    totalNotes: notes.length,
+    meanAbs,
+    hitRate,
+    duration,
   };
 }
 

@@ -254,6 +254,41 @@ kbd {
   letter-spacing: 0.08em;
 }
 
+.mode-tabs {
+  display: flex;
+  gap: 2px;
+  margin: 0 auto;
+  padding: 3px;
+  border-radius: 9px;
+  background: #f2f4f6;
+}
+
+.mode-tab {
+  min-width: 46px;
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  transition:
+    background 150ms ease,
+    color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.mode-tab:hover {
+  color: var(--text-secondary);
+}
+
+.mode-tab.active {
+  background: #fff;
+  color: #0095c3;
+  box-shadow: 0 1px 4px rgba(24, 25, 28, 0.08);
+}
+
 .top-actions {
   display: flex;
   align-items: center;
@@ -666,6 +701,81 @@ kbd {
   margin-top: 2px;
 }
 
+.sequence-toolbar {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px 10px;
+  min-height: 42px;
+  margin-top: 2px;
+  padding: 5px 2px;
+  border-top: 1px solid #f0f2f4;
+}
+
+.seq-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 9.5px;
+  white-space: nowrap;
+}
+
+.seq-field select {
+  max-width: 110px;
+  padding: 4px 7px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  outline: none;
+  background: #fff;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 10px;
+}
+
+.seq-field select:focus {
+  border-color: rgba(0, 174, 236, 0.5);
+}
+
+.seq-summary {
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.seq-summary b {
+  margin-left: 4px;
+  color: var(--muted);
+  font-size: 9.5px;
+  font-weight: 500;
+}
+
+.seq-notes {
+  overflow: hidden;
+  max-width: 300px;
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 9.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.seq-notes em {
+  font-style: normal;
+}
+
+.seq-error {
+  color: #d9547c;
+  font-size: 9.5px;
+}
+
+.sequence-toolbar .btn {
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 10.5px;
+}
+
 .control-bar {
   display: flex;
   flex: 0 0 auto;
@@ -983,6 +1093,24 @@ kbd {
 
   .sidebar {
     overflow: visible;
+  }
+}
+
+@media (max-width: 760px) {
+  .topbar {
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+
+  .mode-tabs {
+    order: 3;
+    width: 100%;
+    justify-content: center;
+    margin-top: 1px;
+  }
+
+  .top-actions {
+    margin-left: auto;
   }
 }
 

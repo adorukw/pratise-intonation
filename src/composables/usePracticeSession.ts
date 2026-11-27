@@ -8,14 +8,24 @@ import {
 } from 'vue';
 import { AudioEngine } from '../audio/AudioEngine';
 import { PitchTracker } from '../audio/PitchTracker';
-import { midiToTarget } from '../domain/notes';
-import { evaluateAttempt } from '../domain/scoring';
+import { midiToHz, midiToTarget } from '../domain/notes';
+import {
+  findNoteIndex,
+  makeScaleScore,
+  parseScoreText,
+  totalDuration,
+} from '../domain/score';
+import { evaluateAttempt, evaluateSequence } from '../domain/scoring';
+import { solfegeForMidi } from '../domain/solfege';
 import type {
   HistoryEntry,
   PitchFrame,
+  PracticeMode,
+  PracticeScore,
   PracticeState,
   RawPitchFrame,
   ScoreResult,
+  SequenceScoreResult,
   Settings,
   TargetNote,
 } from '../domain/types';
@@ -76,6 +86,11 @@ export function usePracticeSession(settings: Ref<Settings>) {
   const sessionCount = ref(0);
   const listeningElapsed = ref(0);
   const listeningProgress = ref(0);
+  const mode = ref<PracticeMode>(settings.value.practiceMode);
+  const sequenceResult = ref<SequenceScoreResult | null>(null);
+  const currentNoteIndex = ref(-1);
+  const runningScore = ref<PracticeScore | null>(null);
+  const sequenceStartedAt = ref(0);
 
   /**
    * 给 Canvas 用的普通数组，故意不做响应式：
@@ -91,6 +106,28 @@ export function usePracticeSession(settings: Ref<Settings>) {
   let lastVoicedAt = 0;
   let voicedStreak = 0;
   let lastUiAt = 0;
+
+  const scaleScore = computed(() =>
+    makeScaleScore(
+      settings.value.scaleRootMidi,
+      settings.value.scaleType,
+      settings.value.scaleDirection,
+    ),
+  );
+  const parsedCustomScore = computed(() =>
+    parseScoreText(settings.value.customScoreText),
+  );
+  const activeScore = computed<PracticeScore | null>(() => {
+    if (mode.value === 'scale') return scaleScore.value;
+    if (mode.value === 'score') return parsedCustomScore.value.score;
+    return null;
+  });
+  const activeDuration = computed(() =>
+    activeScore.value ? totalDuration(activeScore.value.notes) : 0,
+  );
+  const customScoreError = computed(
+    () => parsedCustomScore.value.error,
+  );
 
   const statusLabel = computed(() => {
     if (!micReady.value) return '麦克风未连接';
@@ -127,6 +164,77 @@ export function usePracticeSession(settings: Ref<Settings>) {
     },
   );
 
+  function syncSequencePreview(): void {
+    if (mode.value === 'single') return;
+
+    if (
+      state.value !== 'idle' ||
+      result.value ||
+      sequenceResult.value
+    ) {
+      cancelSession();
+    }
+
+    currentNoteIndex.value = -1;
+    runningScore.value = null;
+    frames.length = 0;
+    currentFrame.value = null;
+    listeningElapsed.value = 0;
+    listeningProgress.value = 0;
+    sequenceStartedAt.value = 0;
+    tracker.reset();
+
+    const score = activeScore.value;
+    target.value = score?.notes[0]
+      ? midiToTarget(score.notes[0].midi, settings.value.a4)
+      : null;
+  }
+
+  watch(
+    [
+      () => settings.value.scaleRootMidi,
+      () => settings.value.scaleType,
+      () => settings.value.scaleDirection,
+    ],
+    () => {
+      if (mode.value === 'scale') syncSequencePreview();
+    },
+  );
+
+  watch(
+    () => settings.value.customScoreText,
+    () => {
+      if (mode.value === 'score') syncSequencePreview();
+    },
+  );
+
+  function setMode(next: PracticeMode): void {
+    if (next === mode.value) return;
+
+    cancelSession();
+    mode.value = next;
+    settings.value.practiceMode = next;
+    result.value = null;
+    sequenceResult.value = null;
+    runningScore.value = null;
+    currentNoteIndex.value = -1;
+    sequenceStartedAt.value = 0;
+    currentFrame.value = null;
+
+    if (next === 'single') {
+      target.value = null;
+    } else {
+      syncSequencePreview();
+    }
+  }
+
+  function applyCustomScore(text: string): string | null {
+    const parsed = parseScoreText(text);
+    if (!parsed.score) return parsed.error ?? '曲谱格式不正确。';
+    settings.value.customScoreText = text;
+    return null;
+  }
+
   function handleFrame(raw: RawPitchFrame): void {
     const frame = tracker.update(raw);
     const active =
@@ -136,7 +244,7 @@ export function usePracticeSession(settings: Ref<Settings>) {
     if (active && now - lastUiAt >= 50) {
       currentFrame.value = frame;
 
-      if (state.value === 'listening') {
+      if (mode.value === 'single' && state.value === 'listening') {
         const targetSeconds = settings.value.evaluationSeconds;
         const elapsed = Math.max(0, frame.t - onsetAt);
         listeningElapsed.value = Math.min(elapsed, targetSeconds);
@@ -149,7 +257,12 @@ export function usePracticeSession(settings: Ref<Settings>) {
 
     if (active) {
       frames.push(frame);
-      if (frames.length > 900) frames.shift();
+      if (frames.length > 4000) frames.shift();
+    }
+
+    if (mode.value !== 'single') {
+      handleSequenceFrame(frame);
+      return;
     }
 
     if (state.value === 'armed') {
@@ -184,6 +297,59 @@ export function usePracticeSession(settings: Ref<Settings>) {
       } else if (silentFor > 0.6 && lastVoicedAt - onsetAt > 0.25) {
         finishAttempt('silence');
       }
+    }
+  }
+
+  function handleSequenceFrame(frame: PitchFrame): void {
+    const score = runningScore.value;
+    if (!score || !score.notes.length) return;
+
+    if (state.value === 'armed') {
+      if (frame.f0 > 0) {
+        voicedStreak++;
+      } else {
+        voicedStreak = 0;
+      }
+
+      if (voicedStreak >= 3) {
+        state.value = 'listening';
+        sequenceStartedAt.value = frame.t - 0.03;
+        currentNoteIndex.value = 0;
+        lastVoicedAt = frame.t;
+        voicedStreak = 0;
+        listeningElapsed.value = 0;
+        listeningProgress.value = 0;
+        target.value = midiToTarget(
+          score.notes[0].midi,
+          settings.value.a4,
+        );
+      } else if (frame.t - armedAt > 6) {
+        finishSequence('no-voice');
+      }
+      return;
+    }
+
+    if (state.value !== 'listening' || !sequenceStartedAt.value) return;
+
+    if (frame.f0 > 0) lastVoicedAt = frame.t;
+
+    const total = totalDuration(score.notes);
+    const elapsed = Math.max(0, frame.t - sequenceStartedAt.value);
+    const index = findNoteIndex(score.notes, elapsed);
+    if (index !== currentNoteIndex.value) {
+      currentNoteIndex.value = index;
+      const note = score.notes[index];
+      if (note) {
+        target.value = midiToTarget(note.midi, settings.value.a4);
+      }
+    }
+
+    listeningElapsed.value = Math.min(elapsed, total);
+    listeningProgress.value =
+      total > 0 ? Math.min(1, elapsed / total) : 1;
+
+    if (elapsed >= total + 0.35) {
+      finishSequence('duration');
     }
   }
 
@@ -275,6 +441,12 @@ export function usePracticeSession(settings: Ref<Settings>) {
 
     await e.resume();
     e.setDetectionEnabled(true);
+    mode.value = 'single';
+    settings.value.practiceMode = 'single';
+    runningScore.value = null;
+    sequenceResult.value = null;
+    currentNoteIndex.value = -1;
+    sequenceStartedAt.value = 0;
 
     const token = ++sessionToken;
     e.stopReference();
@@ -328,14 +500,155 @@ export function usePracticeSession(settings: Ref<Settings>) {
   }
 
   async function retry(): Promise<void> {
-    if (target.value) {
-      await startNote(target.value.midi);
-    } else {
-      await startRandom();
+    if (mode.value === 'single') {
+      if (target.value) {
+        await startNote(target.value.midi);
+      } else {
+        await startRandom();
+      }
+      return;
+    }
+
+    if (activeScore.value) {
+      await startSequence(activeScore.value);
+    }
+  }
+
+  async function startActiveSequence(): Promise<void> {
+    if (activeScore.value) {
+      await startSequence(activeScore.value);
+    }
+  }
+
+  async function startSequence(score: PracticeScore): Promise<void> {
+    if (!score.notes.length) return;
+
+    const ready = await ensureAudio();
+    if (!ready) return;
+
+    const e = engine.value;
+    if (!e) return;
+
+    await e.resume();
+    e.setDetectionEnabled(true);
+
+    mode.value = score.kind === 'scale' ? 'scale' : 'score';
+    settings.value.practiceMode = mode.value;
+
+    const token = ++sessionToken;
+    e.stopReference();
+    tracker.reset();
+    runningScore.value = score;
+    sequenceResult.value = null;
+    result.value = null;
+    error.value = null;
+    currentFrame.value = null;
+    listeningElapsed.value = 0;
+    listeningProgress.value = 0;
+    frames.length = 0;
+    currentNoteIndex.value = 0;
+    sequenceStartedAt.value = 0;
+    armedAt = 0;
+    lastVoicedAt = 0;
+    voicedStreak = 0;
+
+    const firstNote = score.notes[0];
+    target.value = midiToTarget(firstNote.midi, settings.value.a4);
+    state.value = 'playing';
+
+    const tones = score.notes.map((note) => ({
+      midi: note.midi,
+      hz: midiToHz(note.midi, settings.value.a4),
+      duration: note.duration,
+    }));
+
+    await e.playSequenceAndWait(
+      tones,
+      settings.value.referenceVolume,
+      settings.value.referenceMode,
+    );
+
+    if (token !== sessionToken) return;
+
+    state.value = 'armed';
+    armedAt = e.currentTime;
+    lastVoicedAt = 0;
+    voicedStreak = 0;
+    currentNoteIndex.value = 0;
+    target.value = midiToTarget(firstNote.midi, settings.value.a4);
+    tracker.reset();
+  }
+
+  function finishSequence(reason = 'manual'): void {
+    if (state.value !== 'listening' && state.value !== 'armed') return;
+
+    const score = runningScore.value;
+    if (!score) {
+      state.value = 'idle';
+      return;
+    }
+
+    sessionToken++;
+    engine.value?.stopReference();
+    engine.value?.setDetectionEnabled(false);
+
+    const start =
+      state.value === 'listening' ? sequenceStartedAt.value : 0;
+    const sequenceFrames = state.value === 'listening' ? frames : [];
+    const total = totalDuration(score.notes);
+    const evaluation = evaluateSequence(
+      sequenceFrames,
+      score.notes,
+      start,
+      {
+        a4: settings.value.a4,
+        toleranceCents: settings.value.toleranceCents,
+        octaveAgnostic: settings.value.octaveAgnostic,
+      },
+    );
+
+    sequenceResult.value = evaluation;
+    state.value = 'result';
+    listeningElapsed.value = total;
+    listeningProgress.value = evaluation.valid ? 1 : 0;
+    currentNoteIndex.value = score.notes.length - 1;
+
+    const lastVoiced = [...frames]
+      .reverse()
+      .find((frame) => frame.f0 > 0);
+    if (lastVoiced) currentFrame.value = lastVoiced;
+
+    if (evaluation.valid) {
+      sessionCount.value++;
+      const entry: HistoryEntry = {
+        id: createId(),
+        targetName: score.shortTitle,
+        targetMidi: score.notes[0].midi,
+        targetSolfege: '',
+        mode: 'sequence',
+        score: evaluation.score,
+        grade: evaluation.grade,
+        meanAbs: evaluation.meanAbs,
+        octaveCorrect: true,
+        createdAt: Date.now(),
+      };
+      history.value = [entry, ...history.value].slice(0, MAX_HISTORY);
+      saveHistory(history.value);
+    }
+
+    tracker.reset();
+
+    if (reason === 'no-voice') {
+      currentFrame.value = null;
     }
   }
 
   function finishAttempt(reason = 'manual'): void {
+    if (mode.value !== 'single') {
+      finishSequence(reason);
+      return;
+    }
+
     if (state.value !== 'listening' && state.value !== 'armed') return;
 
     const note = target.value;
@@ -374,6 +687,8 @@ export function usePracticeSession(settings: Ref<Settings>) {
         id: createId(),
         targetName: note.name,
         targetMidi: note.midi,
+        targetSolfege: solfegeForMidi(note.midi),
+        mode: 'single',
         score: score.score,
         grade: score.grade,
         meanAbs: score.meanAbs,
@@ -397,7 +712,11 @@ export function usePracticeSession(settings: Ref<Settings>) {
     engine.value?.setDetectionEnabled(false);
     state.value = 'idle';
     result.value = null;
+    sequenceResult.value = null;
+    runningScore.value = null;
     currentFrame.value = null;
+    currentNoteIndex.value = -1;
+    sequenceStartedAt.value = 0;
     listeningElapsed.value = 0;
     listeningProgress.value = 0;
     frames.length = 0;
@@ -406,6 +725,13 @@ export function usePracticeSession(settings: Ref<Settings>) {
     lastVoicedAt = 0;
     voicedStreak = 0;
     tracker.reset();
+
+    if (mode.value !== 'single' && activeScore.value) {
+      const firstNote = activeScore.value.notes[0];
+      target.value = firstNote
+        ? midiToTarget(firstNote.midi, settings.value.a4)
+        : null;
+    }
   }
 
   function clearError(): void {
@@ -417,6 +743,10 @@ export function usePracticeSession(settings: Ref<Settings>) {
     saveHistory(history.value);
   }
 
+  if (mode.value !== 'single') {
+    syncSequencePreview();
+  }
+
   onBeforeUnmount(() => {
     sessionToken++;
     engine.value?.dispose();
@@ -425,9 +755,16 @@ export function usePracticeSession(settings: Ref<Settings>) {
 
   return {
     state,
+    mode,
     target,
     currentFrame,
     result,
+    sequenceResult,
+    activeScore,
+    activeDuration,
+    customScoreError,
+    currentNoteIndex,
+    sequenceStartedAt,
     error,
     micReady,
     isInitializing,
@@ -444,8 +781,13 @@ export function usePracticeSession(settings: Ref<Settings>) {
     changeDevice,
     startNote,
     startRandom,
+    startSequence,
+    startActiveSequence,
     retry,
     finishAttempt,
+    finishSequence,
+    setMode,
+    applyCustomScore,
     cancelSession,
     clearError,
     clearHistory,

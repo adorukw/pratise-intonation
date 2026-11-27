@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateAttempt } from './scoring';
-import type { PitchFrame } from './types';
+import { midiToHz } from './notes';
+import { evaluateAttempt, evaluateSequence } from './scoring';
+import type { PitchFrame, ScoreNote } from './types';
 
 function framesAtCents(
   cents: number,
@@ -77,6 +78,53 @@ describe('evaluateAttempt', () => {
 
     expect(result.octaveCorrect).toBe(true);
     expect(result.grade).toBe('off');
+  });
+
+  it('scores a sequence note by note', () => {
+    const notes: ScoreNote[] = [
+      { midi: 60, name: 'C4', duration: 0.8 },
+      { midi: 62, name: 'D4', duration: 0.8 },
+    ];
+    const start = 10;
+    const frames: PitchFrame[] = [];
+
+    for (const [midi, noteStart] of [
+      [60, 10.2],
+      [62, 10.9],
+    ] as const) {
+      const hz = midiToHz(midi);
+      for (let index = 0; index < 25; index++) {
+        frames.push({
+          t: noteStart + index * 0.02,
+          wallT: noteStart + index * 0.02,
+          f0: hz,
+          clarity: 0.96,
+          rms: 0.05,
+          midi,
+          cents: 0,
+        });
+      }
+    }
+
+    const result = evaluateSequence(frames, notes, start);
+    expect(result.valid).toBe(true);
+    if (!result.valid) return;
+
+    expect(result.validNotes).toBe(2);
+    expect(result.inTuneNotes).toBe(2);
+    expect(result.totalNotes).toBe(2);
+    expect(result.score).toBeGreaterThanOrEqual(90);
+    expect(result.noteResults[0].result.valid).toBe(true);
+    expect(result.noteResults[1].result.valid).toBe(true);
+  });
+
+  it('returns no-voice when a sequence has no frames', () => {
+    const notes: ScoreNote[] = [
+      { midi: 60, name: 'C4', duration: 0.8 },
+    ];
+    const result = evaluateSequence([], notes, 0);
+    expect(result.valid).toBe(false);
+    expect(result.grade).toBe('no-voice');
   });
 
   it('returns no-voice for silence', () => {
