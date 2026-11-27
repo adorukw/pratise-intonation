@@ -426,6 +426,28 @@ kbd {
   color: #0088bb;
 }
 
+.guide-btn {
+  min-height: 34px;
+  height: 34px;
+  padding: 0 9px;
+  gap: 5px;
+  border-color: var(--border);
+  background: #fff;
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
+.guide-btn:hover {
+  border-color: rgba(0, 174, 236, 0.45);
+  background: var(--blue-soft);
+  color: #0088bb;
+}
+
+.guide-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
 .btn-icon {
   width: 36px;
   min-width: 36px;
@@ -900,6 +922,24 @@ kbd {
   min-height: 40px;
 }
 
+.guide-link {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #0095c3;
+  font: inherit;
+  font-size: 10px;
+  text-align: center;
+  cursor: pointer;
+}
+
+.guide-link:hover {
+  text-decoration: underline;
+}
+
 .privacy-note {
   margin-top: 9px !important;
   text-align: center;
@@ -1131,6 +1171,16 @@ kbd {
 
   .brand small,
   .headphone-pill {
+    display: none;
+  }
+
+  .guide-btn {
+    width: 36px;
+    min-width: 36px;
+    padding: 0;
+  }
+
+  .guide-btn span {
     display: none;
   }
 

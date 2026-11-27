@@ -6,6 +6,7 @@ import {
   ref,
   watch,
 } from 'vue';
+import GuidePage from './components/GuidePage.vue';
 import HistoryCard from './components/HistoryCard.vue';
 import PianoKeyboard from './components/PianoKeyboard.vue';
 import PitchTrack from './components/PitchTrack.vue';
@@ -31,6 +32,7 @@ import type { PracticeMode } from './domain/types';
 const settings = ref(loadSettings());
 const showSettings = ref(false);
 const showScoreEditor = ref(false);
+const showGuide = ref(false);
 
 const {
   state,
@@ -279,6 +281,17 @@ function openScoreEditor(): void {
   showScoreEditor.value = true;
 }
 
+function openGuide(): void {
+  if (
+    state.value === 'playing' ||
+    state.value === 'armed' ||
+    state.value === 'listening'
+  ) {
+    cancelSession();
+  }
+  showGuide.value = true;
+}
+
 function handleApplyScore(text: string): void {
   const error = applyCustomScore(text);
   if (!error) showScoreEditor.value = false;
@@ -291,6 +304,11 @@ function handleClearHistory(): void {
 }
 
 function onKeydown(event: KeyboardEvent): void {
+  if (showGuide.value) {
+    if (event.code === 'Escape') showGuide.value = false;
+    return;
+  }
+
   if (event.code === 'Escape') {
     if (showScoreEditor.value) {
       showScoreEditor.value = false;
@@ -437,6 +455,28 @@ onBeforeUnmount(() => {
           {{ statusLabel }}
         </span>
         <span class="headphone-pill">🎧 戴耳机</span>
+        <button
+          type="button"
+          class="btn btn-ghost guide-btn"
+          aria-label="打开使用指南"
+          @click="openGuide"
+        >
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+              d="M4 5.5A2.5 2.5 0 0 1 6.5 3H19v16H6.5A2.5 2.5 0 0 0 4 21.5v-16Z"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M4 18.5A2.5 2.5 0 0 1 6.5 16H19M8 7h7M8 10.5h5"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+            />
+          </svg>
+          <span>指南</span>
+        </button>
         <button
           type="button"
           class="btn btn-icon"
@@ -797,6 +837,9 @@ onBeforeUnmount(() => {
                     : '开始练习'
             }}
           </button>
+          <button type="button" class="guide-link" @click="openGuide">
+            第一次使用？看使用指南
+          </button>
           <p class="privacy-note">音频只在你的浏览器里处理，不会上传。</p>
         </div>
 
@@ -861,6 +904,8 @@ onBeforeUnmount(() => {
         </p>
       </aside>
     </main>
+
+    <GuidePage v-model:open="showGuide" />
 
     <SettingsPanel
       v-model:open="showSettings"
