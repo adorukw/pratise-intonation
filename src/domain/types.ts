@@ -55,7 +55,7 @@ export type ScoreResult = ScoreSuccess | ScoreFailure;
 
 export type ReferenceMode = 'solfege' | 'tone';
 
-export type PracticeMode = 'single' | 'scale' | 'score';
+export type PracticeMode = 'single' | 'scale' | 'score' | 'free';
 export type ScaleType = 'major' | 'minor' | 'pentatonic';
 export type ScaleDirection = 'up' | 'down' | 'updown';
 
@@ -113,6 +113,30 @@ export interface SequenceScoreFailure {
 }
 
 export type SequenceScoreResult = SequenceScoreSuccess | SequenceScoreFailure;
+
+export interface FreeNoteSample {
+  midi: number;
+  name: string;
+  /** 该音高段的平均音分偏差 */
+  cents: number;
+  /** 该音高段持续秒数 */
+  duration: number;
+}
+
+export interface FreePracticeStats {
+  totalFrames: number;
+  voicedFrames: number;
+  /** 落在容差内的有声帧占比，0–1 */
+  inTuneRate: number;
+  /** 所有有声帧的平均绝对音分偏差 */
+  meanAbs: number;
+  /** 各音高段音分波动的平均值，越小越稳 */
+  stability: number;
+  lowMidi: number | null;
+  highMidi: number | null;
+  /** 最近唱过的音，按时间从早到晚 */
+  recentNotes: FreeNoteSample[];
+}
 
 export interface Settings {
   a4: number;

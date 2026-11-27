@@ -73,7 +73,9 @@ export function loadSettings(): Settings {
       referenceMode:
         value.referenceMode === 'tone' ? 'tone' : 'solfege',
       practiceMode:
-        value.practiceMode === 'scale' || value.practiceMode === 'score'
+        value.practiceMode === 'scale' ||
+        value.practiceMode === 'score' ||
+        value.practiceMode === 'free'
           ? value.practiceMode
           : 'single',
       scaleRootMidi: clamp(

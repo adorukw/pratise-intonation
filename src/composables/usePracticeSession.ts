@@ -8,6 +8,7 @@ import {
 } from 'vue';
 import { AudioEngine } from '../audio/AudioEngine';
 import { PitchTracker } from '../audio/PitchTracker';
+import { summarizeFreePractice } from '../domain/free';
 import { midiToHz, midiToTarget } from '../domain/notes';
 import {
   findNoteIndex,
@@ -18,6 +19,7 @@ import {
 import { evaluateAttempt, evaluateSequence } from '../domain/scoring';
 import { solfegeForMidi } from '../domain/solfege';
 import type {
+  FreePracticeStats,
   HistoryEntry,
   PitchFrame,
   PracticeMode,
@@ -91,6 +93,8 @@ export function usePracticeSession(settings: Ref<Settings>) {
   const currentNoteIndex = ref(-1);
   const runningScore = ref<PracticeScore | null>(null);
   const sequenceStartedAt = ref(0);
+  const freeElapsed = ref(0);
+  const freeStats = ref<FreePracticeStats | null>(null);
 
   /**
    * 给 Canvas 用的普通数组，故意不做响应式：
@@ -106,6 +110,8 @@ export function usePracticeSession(settings: Ref<Settings>) {
   let lastVoicedAt = 0;
   let voicedStreak = 0;
   let lastUiAt = 0;
+  let freeStartedAt = 0;
+  let lastFreeStatsAt = 0;
 
   const scaleScore = computed(() =>
     makeScaleScore(
@@ -130,6 +136,12 @@ export function usePracticeSession(settings: Ref<Settings>) {
   );
 
   const statusLabel = computed(() => {
+    if (mode.value === 'free') {
+      if (!micReady.value) return '麦克风未连接';
+      if (state.value === 'listening') return '连续检测中';
+      if (state.value === 'result') return '检测已停止';
+      return '准备就绪';
+    }
     if (!micReady.value) return '麦克风未连接';
     switch (state.value) {
       case 'playing':
@@ -165,7 +177,7 @@ export function usePracticeSession(settings: Ref<Settings>) {
   );
 
   function syncSequencePreview(): void {
-    if (mode.value === 'single') return;
+    if (mode.value === 'single' || mode.value === 'free') return;
 
     if (
       state.value !== 'idle' ||
@@ -220,8 +232,12 @@ export function usePracticeSession(settings: Ref<Settings>) {
     currentNoteIndex.value = -1;
     sequenceStartedAt.value = 0;
     currentFrame.value = null;
+    freeElapsed.value = 0;
+    freeStats.value = null;
+    freeStartedAt = 0;
+    lastFreeStatsAt = 0;
 
-    if (next === 'single') {
+    if (next === 'single' || next === 'free') {
       target.value = null;
     } else {
       syncSequencePreview();
@@ -257,7 +273,21 @@ export function usePracticeSession(settings: Ref<Settings>) {
 
     if (active) {
       frames.push(frame);
-      if (frames.length > 4000) frames.shift();
+      // 普通练习最长几十秒；自由练习可能持续更久，多留一些统计样本。
+      const frameLimit = mode.value === 'free' ? 12000 : 4000;
+      if (frames.length > frameLimit) frames.shift();
+    }
+
+    if (mode.value === 'free') {
+      if (state.value === 'listening' && now - lastFreeStatsAt >= 120) {
+        freeElapsed.value = Math.max(0, frame.wallT - freeStartedAt);
+        freeStats.value = summarizeFreePractice(
+          frames,
+          settings.value.toleranceCents,
+        );
+        lastFreeStatsAt = now;
+      }
+      return;
     }
 
     if (mode.value !== 'single') {
@@ -499,7 +529,78 @@ export function usePracticeSession(settings: Ref<Settings>) {
     await startNote(randomMidi());
   }
 
+  async function startFree(): Promise<void> {
+    const ready = await ensureAudio();
+    if (!ready) return;
+
+    const e = engine.value;
+    if (!e) return;
+
+    await e.resume();
+    sessionToken++;
+    e.stopReference();
+    tracker.reset();
+
+    mode.value = 'free';
+    settings.value.practiceMode = 'free';
+    target.value = null;
+    result.value = null;
+    sequenceResult.value = null;
+    runningScore.value = null;
+    currentNoteIndex.value = -1;
+    sequenceStartedAt.value = 0;
+    error.value = null;
+    currentFrame.value = null;
+    listeningElapsed.value = 0;
+    listeningProgress.value = 0;
+    frames.length = 0;
+    freeElapsed.value = 0;
+    freeStats.value = null;
+    freeStartedAt = performance.now() / 1000;
+    lastFreeStatsAt = 0;
+    onsetAt = 0;
+    armedAt = 0;
+    lastVoicedAt = 0;
+    voicedStreak = 0;
+
+    state.value = 'listening';
+    e.setDetectionEnabled(true);
+  }
+
+  function finishFree(): void {
+    if (mode.value !== 'free' || state.value !== 'listening') return;
+
+    sessionToken++;
+    engine.value?.stopReference();
+    engine.value?.setDetectionEnabled(false);
+
+    freeStats.value = summarizeFreePractice(
+      frames,
+      settings.value.toleranceCents,
+    );
+    const lastVoiced = [...frames].reverse().find((frame) => frame.f0 > 0);
+    if (lastVoiced) currentFrame.value = lastVoiced;
+    if (frames.length) {
+      freeElapsed.value = Math.max(
+        freeElapsed.value,
+        frames[frames.length - 1].wallT - freeStartedAt,
+      );
+    }
+
+    state.value = 'result';
+    tracker.reset();
+  }
+
   async function retry(): Promise<void> {
+    if (mode.value === 'free') {
+      if (state.value === 'listening') {
+        finishFree();
+      } else {
+        await startFree();
+      }
+      return;
+    }
+
     if (mode.value === 'single') {
       if (target.value) {
         await startNote(target.value.midi);
@@ -644,6 +745,11 @@ export function usePracticeSession(settings: Ref<Settings>) {
   }
 
   function finishAttempt(reason = 'manual'): void {
+    if (mode.value === 'free') {
+      finishFree();
+      return;
+    }
+
     if (mode.value !== 'single') {
       finishSequence(reason);
       return;
@@ -720,6 +826,10 @@ export function usePracticeSession(settings: Ref<Settings>) {
     listeningElapsed.value = 0;
     listeningProgress.value = 0;
     frames.length = 0;
+    freeElapsed.value = 0;
+    freeStats.value = null;
+    freeStartedAt = 0;
+    lastFreeStatsAt = 0;
     onsetAt = 0;
     armedAt = 0;
     lastVoicedAt = 0;
@@ -743,7 +853,7 @@ export function usePracticeSession(settings: Ref<Settings>) {
     saveHistory(history.value);
   }
 
-  if (mode.value !== 'single') {
+  if (mode.value === 'scale' || mode.value === 'score') {
     syncSequencePreview();
   }
 
@@ -774,6 +884,8 @@ export function usePracticeSession(settings: Ref<Settings>) {
     frames,
     listeningElapsed,
     listeningProgress,
+    freeElapsed,
+    freeStats,
     statusLabel,
     averageScore,
     ensureAudio,
@@ -781,10 +893,12 @@ export function usePracticeSession(settings: Ref<Settings>) {
     changeDevice,
     startNote,
     startRandom,
+    startFree,
     startSequence,
     startActiveSequence,
     retry,
     finishAttempt,
+    finishFree,
     finishSequence,
     setMode,
     applyCustomScore,

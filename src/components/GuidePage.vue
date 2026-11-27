@@ -79,7 +79,7 @@ function startPractice(): void {
           <aside class="guide-toc">
             <strong>目录</strong>
             <a href="#guide-quick">01 快速开始</a>
-            <a href="#guide-modes">02 三种练习模式</a>
+            <a href="#guide-modes">02 四种练习模式</a>
             <a href="#guide-score">03 曲谱语法</a>
             <a href="#guide-metrics">04 怎么看评分</a>
             <a href="#guide-route">05 四周音准路线</a>
@@ -113,7 +113,7 @@ function startPractice(): void {
                 <div class="quick-card">
                   <b>3</b>
                   <h3>先听一遍</h3>
-                  <p>听完参考音再唱。单音用“啊”或“哦”唱稳定长音，音阶/曲谱先听完整段。</p>
+                  <p>单音/音阶/曲谱先听完参考音再唱；自由模式不需要参考音，直接唱任意舒适的音。</p>
                 </div>
                 <div class="quick-card">
                   <b>4</b>
@@ -137,7 +137,7 @@ function startPractice(): void {
               <header class="section-head">
                 <span class="section-no">02</span>
                 <div>
-                  <h2>三种练习模式</h2>
+                  <h2>四种练习模式</h2>
                   <p>顶部可以随时切换，切换会取消当前这一遍。</p>
                 </div>
               </header>
@@ -162,6 +162,11 @@ function startPractice(): void {
                   <span><b>曲谱</b></span>
                   <span>旋律片段、自己指定的音和时值</span>
                   <span>编辑音符与秒数，应用后先听参考，再跟钢琴卷轴唱。</span>
+                </div>
+                <div class="mode-row">
+                  <span><b>自由</b></span>
+                  <span>持续音准、音域和发声稳定度</span>
+                  <span>点击开始后一直检测，唱任意音；看实时音名、音分、最近音符和稳定度。</span>
                 </div>
               </div>
 

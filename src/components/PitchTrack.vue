@@ -9,6 +9,8 @@ const props = defineProps<{
   tolerance: number;
   octaveAgnostic: boolean;
   state: PracticeState;
+  /** 自由练习没有固定目标音，以最近的等分音作为 0 音分。 */
+  freeMode?: boolean;
 }>();
 
 const wrap = ref<HTMLDivElement | null>(null);
@@ -100,8 +102,8 @@ function draw(): void {
     ctx.fillText(label, x, padding.top + plotHeight + 8);
   }
 
-  // 目标带
-  if (props.targetHz) {
+  // 目标带 / 自由练习的音准带
+  if (props.targetHz || props.freeMode) {
     const tolerance = clamp(props.tolerance, 0, 50);
     const top = centsToY(tolerance);
     const bottom = centsToY(-tolerance);
@@ -123,7 +125,12 @@ function draw(): void {
     ctx.fillStyle = 'rgba(0, 143, 189, 0.86)';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'bottom';
-    ctx.fillText(`目标带 ±${tolerance}¢`, padding.left + 8, top - 4);
+    const bandLabel = props.freeMode ? '音准带' : '目标带';
+    ctx.fillText(
+      `${bandLabel} ±${tolerance}¢`,
+      padding.left + 8,
+      top - 4,
+    );
   }
 
   // 音高曲线
@@ -210,8 +217,13 @@ function draw(): void {
     ctx.textBaseline = 'middle';
     ctx.font =
       '12px Inter, "PingFang SC", "Microsoft YaHei", ui-sans-serif, sans-serif';
-    const text =
-      props.state === 'playing'
+    const text = props.freeMode
+      ? props.state === 'result'
+        ? '这次没有检测到声音，重新开始试试'
+        : props.state === 'listening'
+          ? '唱一个音，连续音高曲线会出现在这里'
+          : '开始检测后，这里会显示你的连续音高轨迹'
+      : props.state === 'playing'
         ? '参考音播放中，准备好后唱一个长音'
         : props.state === 'result'
           ? '这次没有采集到稳定的音高，再试一次吧'

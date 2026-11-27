@@ -120,7 +120,7 @@ function resetSettings(): void {
             </label>
             <p class="hint">
               只影响单音模式；音阶和曲谱模式按曲谱里的音符时长进行。
-              单音评分取最后约 1.5 秒的稳定段。
+              自由模式会持续检测，直到手动结束。单音评分取最后约 1.5 秒的稳定段。
             </p>
 
             <label class="switch-row">

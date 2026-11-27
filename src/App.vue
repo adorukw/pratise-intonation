@@ -17,7 +17,12 @@ import SequenceResultCard from './components/SequenceResultCard.vue';
 import SettingsPanel from './components/SettingsPanel.vue';
 import TunerGauge from './components/TunerGauge.vue';
 import { usePracticeSession } from './composables/usePracticeSession';
-import { formatHz } from './domain/notes';
+import {
+  formatCents,
+  formatHz,
+  midiToName,
+  midiToTarget,
+} from './domain/notes';
 import {
   DIRECTION_LABELS,
   SCALE_DIRECTION_OPTIONS,
@@ -27,7 +32,7 @@ import {
 } from './domain/score';
 import { loadSettings, saveSettings } from './domain/settings';
 import { solfegeForMidi } from './domain/solfege';
-import type { PracticeMode } from './domain/types';
+import type { PracticeMode, TargetNote } from './domain/types';
 
 const settings = ref(loadSettings());
 const showSettings = ref(false);
@@ -55,13 +60,17 @@ const {
   frames,
   listeningElapsed,
   listeningProgress,
+  freeElapsed,
+  freeStats,
   statusLabel,
   averageScore,
   startNote,
   startRandom,
+  startFree,
   startActiveSequence,
   retry,
   finishAttempt,
+  finishFree,
   finishSequence,
   setMode,
   applyCustomScore,
@@ -76,14 +85,19 @@ const modeOptions: { value: PracticeMode; label: string }[] = [
   { value: 'single', label: '单音' },
   { value: 'scale', label: '音阶' },
   { value: 'score', label: '曲谱' },
+  { value: 'free', label: '自由' },
 ];
 
-const isSequence = computed(() => mode.value !== 'single');
+const isFree = computed(() => mode.value === 'free');
+const isSequence = computed(
+  () => mode.value === 'scale' || mode.value === 'score',
+);
 const isSequenceRunning = computed(
   () =>
-    state.value === 'playing' ||
-    state.value === 'armed' ||
-    state.value === 'listening',
+    isSequence.value &&
+    (state.value === 'playing' ||
+      state.value === 'armed' ||
+      state.value === 'listening'),
 );
 
 watch(
@@ -106,7 +120,81 @@ const targetSolfege = computed(() =>
   target.value ? solfegeForMidi(target.value.midi) : '',
 );
 
+const freeTarget = computed<TargetNote | null>(() => {
+  if (
+    !isFree.value ||
+    !currentFrame.value ||
+    currentFrame.value.f0 <= 0
+  ) {
+    return null;
+  }
+  return midiToTarget(currentFrame.value.midi, settings.value.a4);
+});
+
+const tunerTarget = computed(() =>
+  isFree.value ? freeTarget.value : target.value,
+);
+
+const headerNote = computed(() => {
+  if (isFree.value) return freeTarget.value?.name ?? '—';
+  return target.value?.name ?? '♪';
+});
+
+const headerHasNote = computed(() =>
+  isFree.value ? Boolean(freeTarget.value) : Boolean(target.value),
+);
+
+const headerSolfege = computed(() => {
+  if (!settings.value.showSolfege) return '';
+  if (isFree.value) {
+    return freeTarget.value ? solfegeForMidi(freeTarget.value.midi) : '';
+  }
+  return targetSolfege.value;
+});
+
+const headerHz = computed(() => {
+  if (isFree.value) {
+    return currentFrame.value && currentFrame.value.f0 > 0
+      ? formatHz(currentFrame.value.f0)
+      : '等待发声';
+  }
+  if (target.value) return formatHz(target.value.hz);
+  return isSequence.value ? '准备曲谱' : '选一个音开始';
+});
+
+const freeMetrics = computed(() => {
+  const stats = freeStats.value;
+  if (!stats || !stats.voicedFrames) {
+    return [
+      { label: '在调率', value: '—' },
+      { label: '平均偏差', value: '—' },
+      { label: '稳定度', value: '—' },
+      { label: '音域', value: '—' },
+    ];
+  }
+
+  const range =
+    stats.lowMidi != null && stats.highMidi != null
+      ? stats.lowMidi === stats.highMidi
+        ? midiToName(stats.lowMidi)
+        : `${midiToName(stats.lowMidi)}–${midiToName(stats.highMidi)}`
+      : '—';
+
+  return [
+    { label: '在调率', value: `${Math.round(stats.inTuneRate * 100)}%` },
+    { label: '平均偏差', value: `${stats.meanAbs.toFixed(1)}¢` },
+    { label: '稳定度', value: `±${stats.stability.toFixed(1)}¢` },
+    { label: '音域', value: range },
+  ];
+});
+
+function freeNoteTone(cents: number): 'in-tune' | 'sharp' | 'flat' {
+  if (Math.abs(cents) <= settings.value.toleranceCents) return 'in-tune';
+  return cents > 0 ? 'sharp' : 'flat';
+}
+
 const targetEyebrow = computed(() => {
+  if (isFree.value) return '自由检测';
   if (mode.value === 'scale') return '音阶练习';
   if (mode.value === 'score') return '曲谱练习';
   return '目标音';
@@ -131,12 +219,33 @@ const sequenceSubtitle = computed(() => {
   return `${score.title} · ${count} 个音`;
 });
 
-const targetSubtitle = computed(() =>
-  isSequence.value ? sequenceSubtitle.value : targetHint.value,
-);
+const targetSubtitle = computed(() => {
+  if (isFree.value) {
+    if (!micReady.value) return '先授权麦克风，再唱任意舒适的音。';
+    if (state.value === 'listening') {
+      return '持续唱任意音，实时查看音名、音分和稳定度。';
+    }
+    if (state.value === 'result') {
+      return '检测已停止，看看这次的范围、在调率和稳定度。';
+    }
+    return '不需要参考音，点击开始检测即可自由练习。';
+  }
+  return isSequence.value ? sequenceSubtitle.value : targetHint.value;
+});
 
 const primaryLabel = computed(() => {
   if (isInitializing.value) return '正在连接麦克风…';
+
+  if (isFree.value) {
+    switch (state.value) {
+      case 'listening':
+        return '结束检测';
+      case 'result':
+        return '重新检测';
+      default:
+        return '开始检测';
+    }
+  }
 
   if (isSequence.value) {
     switch (state.value) {
@@ -176,6 +285,17 @@ const showStopButton = computed(
 );
 
 const liveMessage = computed(() => {
+  if (isFree.value) {
+    switch (state.value) {
+      case 'listening':
+        return '持续唱任意舒适的音。蓝色表示与最近音高相符，粉色偏高，靛蓝偏低。';
+      case 'result':
+        return '检测已停止。可以看看这次唱过的音、在调率和稳定度，再重新开始。';
+      default:
+        return '点击开始检测，唱任意音，实时检查你的音准和声音稳定性。';
+    }
+  }
+
   if (isSequence.value) {
     switch (state.value) {
       case 'playing':
@@ -239,6 +359,15 @@ const timerPercent = computed(() =>
 
 async function primaryAction(): Promise<void> {
   if (isInitializing.value) return;
+
+  if (isFree.value) {
+    if (state.value === 'listening') {
+      finishFree();
+    } else {
+      await startFree();
+    }
+    return;
+  }
 
   if (isSequence.value) {
     switch (state.value) {
@@ -506,23 +635,17 @@ onBeforeUnmount(() => {
           <div class="target-block">
             <span class="eyebrow">{{ targetEyebrow }}</span>
             <div class="target-line">
-              <h1 :class="{ placeholder: !target }">
-                {{ target?.name ?? '♪' }}
+              <h1 :class="{ placeholder: !headerHasNote }">
+                {{ headerNote }}
               </h1>
               <span
-                v-if="settings.showSolfege && targetSolfege"
+                v-if="settings.showSolfege && headerSolfege"
                 class="target-solfege"
               >
-                {{ targetSolfege }}
+                {{ headerSolfege }}
               </span>
               <span class="target-hz">
-                {{
-                  target
-                    ? formatHz(target.hz)
-                    : isSequence
-                      ? '准备曲谱'
-                      : '选一个音开始'
-                }}
+                {{ headerHz }}
               </span>
             </div>
             <p class="target-sub">{{ targetSubtitle }}</p>
@@ -549,6 +672,26 @@ onBeforeUnmount(() => {
               >
                 重听参考
                 <kbd>R</kbd>
+              </button>
+            </template>
+
+            <template v-else-if="isFree">
+              <button
+                v-if="state === 'listening'"
+                type="button"
+                class="btn btn-ghost"
+                @click="finishFree"
+              >
+                结束检测
+              </button>
+              <button
+                v-else
+                type="button"
+                class="btn btn-ghost"
+                :disabled="isInitializing"
+                @click="startFree"
+              >
+                {{ state === 'result' ? '重新检测' : '开始检测' }}
               </button>
             </template>
 
@@ -587,7 +730,7 @@ onBeforeUnmount(() => {
           <div class="stage-gauge">
             <TunerGauge
               :frame="currentFrame"
-              :target="target"
+              :target="tunerTarget"
               :tolerance="settings.toleranceCents"
               :octave-agnostic="settings.octaveAgnostic"
               :show-solfege="settings.showSolfege"
@@ -598,22 +741,31 @@ onBeforeUnmount(() => {
           <div class="stage-track">
             <div class="track-head">
               <span class="section-label">
-                {{ isSequence ? '曲谱轨迹' : '音高轨迹' }}
+                {{
+                  isFree
+                    ? '连续音高'
+                    : isSequence
+                      ? '曲谱轨迹'
+                      : '音高轨迹'
+                }}
               </span>
               <span class="track-legend">
                 <i></i>
                 {{
-                  isSequence
-                    ? '蓝色准确 · 粉色偏差'
-                    : `蓝色区域为 ±${settings.toleranceCents}¢ 目标带`
+                  isFree
+                    ? '蓝色准确 · 粉色偏高 · 靛蓝偏低'
+                    : isSequence
+                      ? '蓝色准确 · 粉色偏差'
+                      : `蓝色区域为 ±${settings.toleranceCents}¢ 目标带`
                 }}
               </span>
             </div>
 
             <PitchTrack
-              v-if="mode === 'single'"
+              v-if="mode === 'single' || isFree"
               :frames="frames"
-              :target-hz="targetHz"
+              :target-hz="isFree ? null : targetHz"
+              :free-mode="isFree"
               :tolerance="settings.toleranceCents"
               :octave-agnostic="settings.octaveAgnostic"
               :state="state"
@@ -631,7 +783,34 @@ onBeforeUnmount(() => {
 
             <div class="timer-slot">
               <div
-                v-if="state === 'armed' || state === 'listening'"
+                v-if="isFree"
+                class="listen-timer free-timer"
+                :class="{ waiting: state !== 'listening' }"
+              >
+                <span class="listen-label">
+                  {{
+                    state === 'listening'
+                      ? '连续检测中'
+                      : state === 'result'
+                        ? '检测结束'
+                        : '自由练习'
+                  }}
+                </span>
+                <div class="listen-track" aria-hidden="true">
+                  <i :style="{ width: state === 'listening' ? '100%' : '0%' }"></i>
+                </div>
+                <span class="listen-time">
+                  {{
+                    state === 'listening'
+                      ? `${freeElapsed.toFixed(1)}s`
+                      : state === 'result'
+                        ? `共 ${freeElapsed.toFixed(1)}s`
+                        : '准备开始'
+                  }}
+                </span>
+              </div>
+              <div
+                v-else-if="state === 'armed' || state === 'listening'"
                 class="listen-timer"
                 :class="{ waiting: state === 'armed' }"
               >
@@ -689,6 +868,44 @@ onBeforeUnmount(() => {
           :show-solfege="settings.showSolfege"
           @play="startNote"
         />
+
+        <div v-else-if="isFree" class="free-toolbar">
+          <div class="free-recent">
+            <div class="free-toolbar-head">
+              <span class="section-label">最近音符</span>
+              <span class="free-toolbar-hint">音分相对最近等分音</span>
+            </div>
+            <div
+              v-if="freeStats && freeStats.recentNotes.length"
+              class="free-note-list"
+            >
+              <span
+                v-for="(note, index) in freeStats.recentNotes"
+                :key="`${note.midi}-${index}`"
+                class="free-note-chip"
+                :class="freeNoteTone(note.cents)"
+                :title="`持续 ${note.duration.toFixed(1)} 秒`"
+              >
+                <b>{{ note.name }}</b>
+                <small>{{ formatCents(note.cents) }}</small>
+              </span>
+            </div>
+            <span v-else class="free-empty">
+              开始检测后，这里会记录最近唱过的音
+            </span>
+          </div>
+
+          <div class="free-metrics">
+            <div
+              v-for="metric in freeMetrics"
+              :key="metric.label"
+              class="free-metric"
+            >
+              <span>{{ metric.label }}</span>
+              <b>{{ metric.value }}</b>
+            </div>
+          </div>
+        </div>
 
         <div v-else class="sequence-toolbar">
           <template v-if="mode === 'scale'">
@@ -771,7 +988,7 @@ onBeforeUnmount(() => {
 
         <div class="control-bar">
           <button
-            v-if="micReady || isSequence"
+            v-if="micReady || isSequence || isFree"
             type="button"
             class="btn btn-primary btn-large"
             :disabled="isInitializing || (isSequence && !activeScore)"
@@ -789,7 +1006,12 @@ onBeforeUnmount(() => {
             🎧 戴好耳机，点击上方「开始练习」
           </span>
 
-          <span v-if="mode === 'single'" class="shortcut-hint">
+          <span v-if="isFree" class="shortcut-hint">
+            <kbd>Space</kbd> 开始 / 停止
+            <span>·</span>
+            <kbd>A</kbd> 重新检测
+          </span>
+          <span v-else-if="mode === 'single'" class="shortcut-hint">
             <kbd>Space</kbd> 开始 / 停止
             <span>·</span>
             <kbd>R</kbd> 重听
@@ -812,14 +1034,20 @@ onBeforeUnmount(() => {
         <div v-if="!micReady" class="welcome-card panel">
           <span class="welcome-icon" aria-hidden="true">🎧</span>
           <span class="eyebrow">开始之前</span>
-          <h2>先戴耳机，再开始</h2>
-          <p>
+          <h2>{{ isFree ? '先戴耳机，再自由唱' : '先戴耳机，再开始' }}</h2>
+          <p v-if="isFree">
+            自由练习不需要参考音。戴上耳机可以减少环境噪声，然后唱任意舒适的音，实时查看音准。
+          </p>
+          <p v-else>
             这个工具会播放参考音，同时用麦克风听你唱。外放会让两者混在一起，所以请使用耳机。
           </p>
           <ol class="welcome-steps">
             <li><b>1</b><span>戴上耳机</span></li>
             <li><b>2</b><span>允许麦克风</span></li>
-            <li><b>3</b><span>跟着参考音唱长音</span></li>
+            <li>
+              <b>3</b>
+              <span>{{ isFree ? '唱任意音，实时看音准' : '跟着参考音唱长音' }}</span>
+            </li>
           </ol>
           <button
             type="button"
@@ -830,11 +1058,13 @@ onBeforeUnmount(() => {
             {{
               isInitializing
                 ? '正在请求麦克风…'
-                : mode === 'scale'
-                  ? '开始唱音阶'
-                  : mode === 'score'
-                    ? '开始唱曲谱'
-                    : '开始练习'
+                : isFree
+                  ? '开始自由检测'
+                  : mode === 'scale'
+                    ? '开始唱音阶'
+                    : mode === 'score'
+                      ? '开始唱曲谱'
+                      : '开始练习'
             }}
           </button>
           <button type="button" class="guide-link" @click="openGuide">
@@ -878,7 +1108,14 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <div v-if="mode === 'single'" class="live-tips">
+          <div v-if="isFree" class="live-tips">
+            <span>· 唱任意舒适的音，不需要跟着参考音</span>
+            <span>· 音分显示的是离最近等分音的距离</span>
+            <span>· 看「在调率」和「稳定度」检查发声</span>
+            <span>· 从低到高滑唱，可以看到自己的音域</span>
+            <span>· 自由模式不写入评分记录</span>
+          </div>
+          <div v-else-if="mode === 'single'" class="live-tips">
             <span>· 唱「啊」或「哦」更容易检测</span>
             <span>· 不要跟着参考音一起外放</span>
             <span>· 音不准没关系，先稳住长音</span>
