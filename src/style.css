@@ -878,6 +878,120 @@ kbd {
   border-top: 1px solid #f0f2f4;
 }
 
+.midi-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+
+.midi-song-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px 10px;
+}
+
+.midi-song-row .seq-summary {
+  margin-right: auto;
+}
+
+.midi-import-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: #fff;
+  color: var(--text-secondary);
+  font-size: 10px;
+  cursor: pointer;
+  transition:
+    background 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease;
+}
+
+.midi-import-btn:hover {
+  border-color: rgba(0, 174, 236, 0.45);
+  background: var(--blue-soft);
+  color: #0088bb;
+}
+
+.midi-import-btn input {
+  display: none;
+}
+
+.midi-progress-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+}
+
+.midi-progress {
+  width: 100%;
+  height: 16px;
+  margin: 0;
+  appearance: none;
+  background: transparent;
+  accent-color: var(--teal);
+  cursor: pointer;
+}
+
+.midi-progress::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: #dfe5ea;
+}
+
+.midi-progress::-webkit-slider-thumb {
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  appearance: none;
+  background: var(--teal);
+  box-shadow: 0 1px 4px rgba(0, 174, 236, 0.35);
+}
+
+.midi-progress::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: #dfe5ea;
+}
+
+.midi-progress::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--teal);
+  box-shadow: 0 1px 4px rgba(0, 174, 236, 0.35);
+}
+
+.midi-progress:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.midi-time {
+  color: var(--muted);
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.midi-note {
+  color: var(--muted);
+  font-size: 9.5px;
+  line-height: 1.4;
+}
+
 .seq-field {
   display: inline-flex;
   align-items: center;

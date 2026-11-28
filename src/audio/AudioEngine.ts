@@ -126,7 +126,8 @@ export class AudioEngine {
     return this.ctx?.sampleRate ?? 48000;
   }
 
-  async init(deviceId?: string): Promise<void> {
+  /** 只初始化输出，用于播放 MIDI 示例，不请求麦克风权限。 */
+  async initOutput(): Promise<void> {
     if (!this.ctx) {
       const Constructor = getAudioContextConstructor();
       this.ctx = new Constructor({ latencyHint: 'interactive' });
@@ -135,7 +136,10 @@ export class AudioEngine {
     if (this.ctx.state === 'suspended') {
       await this.ctx.resume();
     }
+  }
 
+  async init(deviceId?: string): Promise<void> {
+    await this.initOutput();
     await this.openStream(deviceId);
     this.startLoop();
   }
@@ -253,6 +257,7 @@ export class AudioEngine {
     tones: SequenceTone[],
     volume = 0.25,
     mode: ReferenceMode = 'solfege',
+    offset = 0,
   ): number {
     if (!this.ctx || !tones.length) return 0;
 
@@ -260,10 +265,22 @@ export class AudioEngine {
     const ctx = this.ctx;
     const startAt = ctx.currentTime + 0.04;
     const stops: VoiceStopHandle[] = [];
-    let cursor = startAt;
+    let endAt = startAt;
 
     for (const tone of tones) {
-      const duration = Math.max(0.12, tone.duration * 0.92);
+      const noteStart = tone.start;
+      const noteEnd = tone.start + tone.duration;
+      if (noteEnd <= offset) continue;
+
+      // 从中间开始播放时，截掉已经过去的部分。
+      const playFrom = Math.max(noteStart, offset);
+      const playDuration = noteEnd - playFrom;
+      if (playDuration <= 0.02) continue;
+
+      const when = startAt + (playFrom - offset);
+      const duration = Math.max(0.12, playDuration * 0.92);
+      endAt = Math.max(endAt, when + playDuration);
+
       if (mode === 'solfege') {
         try {
           stops.push(
@@ -271,12 +288,11 @@ export class AudioEngine {
               ctx,
               tone.midi,
               tone.hz,
-              cursor,
+              when,
               duration,
               volume,
             ),
           );
-          cursor += tone.duration;
           continue;
         } catch {
           // 合成失败时退回纯音
@@ -284,26 +300,30 @@ export class AudioEngine {
       }
 
       stops.push(
-        scheduleTone(ctx, tone.hz, cursor, duration, volume, ctx.destination),
+        scheduleTone(ctx, tone.hz, when, duration, volume, ctx.destination),
       );
-      cursor += tone.duration;
     }
 
     this.sequenceStop = () => {
       for (const handle of stops) handle.stop();
     };
-    return cursor;
+    return endAt;
   }
 
   async playSequenceAndWait(
     tones: SequenceTone[],
     volume = 0.25,
     mode: ReferenceMode = 'solfege',
+    offset = 0,
   ): Promise<void> {
-    const total = tones.reduce((sum, tone) => sum + tone.duration, 0);
-    this.playSequence(tones, volume, mode);
+    const total = tones.reduce(
+      (max, tone) => Math.max(max, tone.start + tone.duration),
+      0,
+    );
+    const remaining = Math.max(0, total - offset);
+    this.playSequence(tones, volume, mode, offset);
     await new Promise<void>((resolve) => {
-      window.setTimeout(resolve, total * 1000 + 260);
+      window.setTimeout(resolve, remaining * 1000 + 260);
     });
   }
 

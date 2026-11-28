@@ -63,22 +63,33 @@ export interface ScoreNote {
   midi: number;
   /** 规范化后的音名，例如 C4 / C#4 */
   name: string;
+  /** 相对曲谱开头的开始秒数 */
+  start: number;
   /** 持续秒数 */
   duration: number;
+  /** MIDI 力度，0–1；音阶模式可省略 */
+  velocity?: number;
 }
 
 export interface SequenceTone {
   midi: number;
   hz: number;
+  /** 相对曲谱开头的开始秒数 */
+  start: number;
   duration: number;
+  velocity?: number;
 }
 
 export interface PracticeScore {
   title: string;
   /** 历史记录里使用的短名称 */
   shortTitle: string;
-  kind: 'scale' | 'custom';
+  kind: 'scale' | 'midi';
   notes: ScoreNote[];
+  /** 总时长，秒 */
+  duration: number;
+  /** MIDI 曲谱的原始 BPM，仅用于展示 */
+  bpm?: number;
 }
 
 export interface SequenceNoteResult {
@@ -149,7 +160,6 @@ export interface Settings {
   scaleRootMidi: number;
   scaleType: ScaleType;
   scaleDirection: ScaleDirection;
-  customScoreText: string;
   lowMidi: number;
   highMidi: number;
   inputDeviceId: string;

@@ -9,13 +9,9 @@ import {
 import { AudioEngine } from '../audio/AudioEngine';
 import { PitchTracker } from '../audio/PitchTracker';
 import { summarizeFreePractice } from '../domain/free';
+import { parseMidiBuffer } from '../domain/midi';
 import { midiToHz, midiToTarget } from '../domain/notes';
-import {
-  findNoteIndex,
-  makeScaleScore,
-  parseScoreText,
-  totalDuration,
-} from '../domain/score';
+import { findNoteIndex, makeScaleScore } from '../domain/score';
 import { evaluateAttempt, evaluateSequence } from '../domain/scoring';
 import { solfegeForMidi } from '../domain/solfege';
 import type {
@@ -93,6 +89,12 @@ export function usePracticeSession(settings: Ref<Settings>) {
   const currentNoteIndex = ref(-1);
   const runningScore = ref<PracticeScore | null>(null);
   const sequenceStartedAt = ref(0);
+  const sequenceOffset = ref(0);
+  const lastStartOffset = ref(0);
+  const isPreviewing = ref(false);
+  const midiScore = ref<PracticeScore | null>(null);
+  const midiError = ref<string | null>(null);
+  const midiLoading = ref(false);
   const freeElapsed = ref(0);
   const freeStats = ref<FreePracticeStats | null>(null);
 
@@ -112,6 +114,9 @@ export function usePracticeSession(settings: Ref<Settings>) {
   let lastUiAt = 0;
   let freeStartedAt = 0;
   let lastFreeStatsAt = 0;
+  let previewTimer = 0;
+  let previewStartedAt = 0;
+  let previewStartOffset = 0;
 
   const scaleScore = computed(() =>
     makeScaleScore(
@@ -120,19 +125,13 @@ export function usePracticeSession(settings: Ref<Settings>) {
       settings.value.scaleDirection,
     ),
   );
-  const parsedCustomScore = computed(() =>
-    parseScoreText(settings.value.customScoreText),
-  );
   const activeScore = computed<PracticeScore | null>(() => {
     if (mode.value === 'scale') return scaleScore.value;
-    if (mode.value === 'score') return parsedCustomScore.value.score;
+    if (mode.value === 'score') return midiScore.value;
     return null;
   });
   const activeDuration = computed(() =>
-    activeScore.value ? totalDuration(activeScore.value.notes) : 0,
-  );
-  const customScoreError = computed(
-    () => parsedCustomScore.value.error,
+    activeScore.value ? activeScore.value.duration : 0,
   );
 
   const statusLabel = computed(() => {
@@ -142,6 +141,7 @@ export function usePracticeSession(settings: Ref<Settings>) {
       if (state.value === 'result') return '检测已停止';
       return '准备就绪';
     }
+    if (isPreviewing.value) return '播放示例';
     if (!micReady.value) return '麦克风未连接';
     switch (state.value) {
       case 'playing':
@@ -191,14 +191,23 @@ export function usePracticeSession(settings: Ref<Settings>) {
     runningScore.value = null;
     frames.length = 0;
     currentFrame.value = null;
-    listeningElapsed.value = 0;
-    listeningProgress.value = 0;
     sequenceStartedAt.value = 0;
     tracker.reset();
 
     const score = activeScore.value;
-    target.value = score?.notes[0]
-      ? midiToTarget(score.notes[0].midi, settings.value.a4)
+    const offset =
+      mode.value === 'score' && score
+        ? Math.min(sequenceOffset.value, score.duration)
+        : 0;
+    listeningElapsed.value = offset;
+    listeningProgress.value =
+      score && score.duration > 0 ? Math.min(1, offset / score.duration) : 0;
+    currentNoteIndex.value = score
+      ? findNoteIndex(score.notes, offset)
+      : -1;
+    const note = score?.notes[currentNoteIndex.value];
+    target.value = note
+      ? midiToTarget(note.midi, settings.value.a4)
       : null;
   }
 
@@ -213,12 +222,31 @@ export function usePracticeSession(settings: Ref<Settings>) {
     },
   );
 
-  watch(
-    () => settings.value.customScoreText,
-    () => {
-      if (mode.value === 'score') syncSequencePreview();
-    },
-  );
+  function loadMidiBuffer(
+    buffer: ArrayBuffer,
+    title?: string,
+  ): boolean {
+    midiLoading.value = true;
+    const parsed = parseMidiBuffer(buffer, { title });
+    midiLoading.value = false;
+
+    if (!parsed.score) {
+      midiError.value = parsed.error ?? 'MIDI 解析失败。';
+      return false;
+    }
+
+    midiError.value = null;
+    midiScore.value = parsed.score;
+    sequenceOffset.value = 0;
+    lastStartOffset.value = 0;
+
+    if (mode.value === 'score') {
+      cancelSession();
+      syncSequencePreview();
+    }
+
+    return true;
+  }
 
   function setMode(next: PracticeMode): void {
     if (next === mode.value) return;
@@ -242,13 +270,6 @@ export function usePracticeSession(settings: Ref<Settings>) {
     } else {
       syncSequencePreview();
     }
-  }
-
-  function applyCustomScore(text: string): string | null {
-    const parsed = parseScoreText(text);
-    if (!parsed.score) return parsed.error ?? '曲谱格式不正确。';
-    settings.value.customScoreText = text;
-    return null;
   }
 
   function handleFrame(raw: RawPitchFrame): void {
@@ -342,17 +363,21 @@ export function usePracticeSession(settings: Ref<Settings>) {
       }
 
       if (voicedStreak >= 3) {
+        const total = score.duration;
+        const startAt = Math.min(sequenceOffset.value, total);
         state.value = 'listening';
-        sequenceStartedAt.value = frame.t - 0.03;
-        currentNoteIndex.value = 0;
+        // 把音频时间轴整体向前平移，后续仍用绝对曲谱时间计算目标音。
+        sequenceStartedAt.value = frame.t - 0.03 - startAt;
+        currentNoteIndex.value = findNoteIndex(score.notes, startAt);
         lastVoicedAt = frame.t;
         voicedStreak = 0;
-        listeningElapsed.value = 0;
-        listeningProgress.value = 0;
-        target.value = midiToTarget(
-          score.notes[0].midi,
-          settings.value.a4,
-        );
+        listeningElapsed.value = startAt;
+        listeningProgress.value =
+          total > 0 ? Math.min(1, startAt / total) : 0;
+        const note = score.notes[currentNoteIndex.value];
+        if (note) {
+          target.value = midiToTarget(note.midi, settings.value.a4);
+        }
       } else if (frame.t - armedAt > 6) {
         finishSequence('no-voice');
       }
@@ -363,7 +388,7 @@ export function usePracticeSession(settings: Ref<Settings>) {
 
     if (frame.f0 > 0) lastVoicedAt = frame.t;
 
-    const total = totalDuration(score.notes);
+    const total = score.duration;
     const elapsed = Math.max(0, frame.t - sequenceStartedAt.value);
     const index = findNoteIndex(score.notes, elapsed);
     if (index !== currentNoteIndex.value) {
@@ -380,6 +405,22 @@ export function usePracticeSession(settings: Ref<Settings>) {
 
     if (elapsed >= total + 0.35) {
       finishSequence('duration');
+    }
+  }
+
+  async function ensureAudioOutput(): Promise<boolean> {
+    if (!engine.value) {
+      engine.value = new AudioEngine();
+      engine.value.onFrame = handleFrame;
+    }
+
+    try {
+      await engine.value.initOutput();
+      return true;
+    } catch (err) {
+      error.value =
+        err instanceof Error ? err.message : '音频输出初始化失败，请重试。';
+      return false;
     }
   }
 
@@ -462,7 +503,10 @@ export function usePracticeSession(settings: Ref<Settings>) {
     }
   }
 
-  async function startNote(midi: number): Promise<void> {
+  async function startNote(
+    midi: number,
+    playReference = true,
+  ): Promise<void> {
     const ready = await ensureAudio();
     if (!ready) return;
 
@@ -494,19 +538,21 @@ export function usePracticeSession(settings: Ref<Settings>) {
     lastVoicedAt = 0;
     voicedStreak = 0;
 
-    state.value = 'playing';
+    state.value = playReference ? 'playing' : 'armed';
 
-    await e.playReferenceAndWait(
-      target.value.hz,
-      target.value.midi,
-      1.45,
-      settings.value.referenceVolume,
-      settings.value.referenceMode,
-    );
+    if (playReference) {
+      await e.playReferenceAndWait(
+        target.value.hz,
+        target.value.midi,
+        1.45,
+        settings.value.referenceVolume,
+        settings.value.referenceMode,
+      );
 
-    if (token !== sessionToken || !target.value) return;
+      if (token !== sessionToken || !target.value) return;
+      state.value = 'armed';
+    }
 
-    state.value = 'armed';
     armedAt = e.currentTime;
     lastVoicedAt = 0;
     voicedStreak = 0;
@@ -603,25 +649,219 @@ export function usePracticeSession(settings: Ref<Settings>) {
 
     if (mode.value === 'single') {
       if (target.value) {
-        await startNote(target.value.midi);
+        // A / “再试一次”直接进入等待发声，不再重播参考音。
+        await startNote(target.value.midi, false);
       } else {
         await startRandom();
       }
       return;
     }
 
+    if (mode.value === 'score') {
+      await startMidiPractice(lastStartOffset.value);
+      return;
+    }
+
     if (activeScore.value) {
-      await startSequence(activeScore.value);
+      await startSequence(activeScore.value, false);
+    }
+  }
+
+  async function replayReference(): Promise<void> {
+    if (mode.value === 'free') return;
+
+    if (mode.value === 'single') {
+      if (target.value) {
+        await startNote(target.value.midi, true);
+      }
+      return;
+    }
+
+    if (mode.value === 'score') {
+      const offset =
+        state.value === 'listening'
+          ? listeningElapsed.value
+          : sequenceOffset.value;
+      await startMidiPreview(offset);
+      return;
+    }
+
+    if (activeScore.value) {
+      await startSequence(activeScore.value, true);
     }
   }
 
   async function startActiveSequence(): Promise<void> {
-    if (activeScore.value) {
-      await startSequence(activeScore.value);
+    if (!activeScore.value) return;
+    if (mode.value === 'score') {
+      await startMidiPractice(sequenceOffset.value);
+      return;
+    }
+    await startSequence(activeScore.value);
+  }
+
+  function clearPreviewTimer(): void {
+    if (previewTimer) {
+      window.clearInterval(previewTimer);
+      previewTimer = 0;
     }
   }
 
-  async function startSequence(score: PracticeScore): Promise<void> {
+  function updatePreviewPosition(): void {
+    const score = runningScore.value;
+    const e = engine.value;
+    if (!isPreviewing.value || !score || !e) return;
+
+    const total = score.duration;
+    const elapsed = Math.max(0, e.currentTime - previewStartedAt);
+    const position = Math.min(total, previewStartOffset + elapsed);
+    listeningElapsed.value = position;
+    listeningProgress.value =
+      total > 0 ? Math.min(1, position / total) : 1;
+    currentNoteIndex.value = findNoteIndex(score.notes, position);
+    const note = score.notes[currentNoteIndex.value];
+    if (note) target.value = midiToTarget(note.midi, settings.value.a4);
+
+    if (position >= total - 0.02) {
+      stopMidiPreview(false);
+    }
+  }
+
+  function stopMidiPreview(keepPosition = true): void {
+    if (!isPreviewing.value) return;
+
+    const total = runningScore.value?.duration ?? 0;
+    const position = Math.min(total, listeningElapsed.value);
+    clearPreviewTimer();
+    isPreviewing.value = false;
+    engine.value?.stopReference();
+    engine.value?.setDetectionEnabled(false);
+    state.value = 'idle';
+
+    const nextOffset = keepPosition ? position : previewStartOffset;
+    sequenceOffset.value = nextOffset;
+    lastStartOffset.value = nextOffset;
+    listeningElapsed.value = nextOffset;
+    listeningProgress.value =
+      total > 0 ? Math.min(1, nextOffset / total) : 0;
+
+    const score = runningScore.value;
+    if (score) {
+      currentNoteIndex.value = findNoteIndex(score.notes, nextOffset);
+      const note = score.notes[currentNoteIndex.value];
+      if (note) target.value = midiToTarget(note.midi, settings.value.a4);
+    }
+  }
+
+  async function startMidiPreview(
+    offset = sequenceOffset.value,
+  ): Promise<void> {
+    const score = midiScore.value;
+    if (mode.value !== 'score' || !score) return;
+
+    const ready = await ensureAudioOutput();
+    if (!ready) return;
+
+    const e = engine.value;
+    if (!e) return;
+
+    cancelSession();
+    clearPreviewTimer();
+
+    const total = score.duration;
+    const startAt = Math.min(
+      Math.max(0, offset),
+      Math.max(0, total - 0.02),
+    );
+
+    mode.value = 'score';
+    settings.value.practiceMode = 'score';
+    runningScore.value = score;
+    sequenceResult.value = null;
+    result.value = null;
+    error.value = null;
+    frames.length = 0;
+    currentFrame.value = null;
+    sequenceOffset.value = startAt;
+    lastStartOffset.value = startAt;
+    listeningElapsed.value = startAt;
+    listeningProgress.value = total > 0 ? startAt / total : 0;
+    currentNoteIndex.value = findNoteIndex(score.notes, startAt);
+    const note = score.notes[currentNoteIndex.value];
+    target.value = note
+      ? midiToTarget(note.midi, settings.value.a4)
+      : null;
+
+    previewStartOffset = startAt;
+    previewStartedAt = e.currentTime + 0.04;
+    sequenceStartedAt.value = previewStartedAt - startAt;
+    isPreviewing.value = true;
+    state.value = 'playing';
+
+    const tones = score.notes.map((item) => ({
+      midi: item.midi,
+      hz: midiToHz(item.midi, settings.value.a4),
+      start: item.start,
+      duration: item.duration,
+      velocity: item.velocity,
+    }));
+
+    // 示例统一用纯音，避免 341 个音都合成唱名。
+    e.playSequence(
+      tones,
+      settings.value.referenceVolume,
+      'tone',
+      startAt,
+    );
+    previewTimer = window.setInterval(updatePreviewPosition, 80);
+  }
+
+  async function startMidiPractice(
+    offset = sequenceOffset.value,
+  ): Promise<void> {
+    if (!midiScore.value) return;
+    await startSequence(midiScore.value, false, offset);
+  }
+
+  function seekMidi(value: number): void {
+    const score = midiScore.value;
+    if (mode.value !== 'score' || !score) return;
+
+    if (isPreviewing.value) stopMidiPreview(false);
+    if (
+      state.value === 'playing' ||
+      state.value === 'armed' ||
+      state.value === 'listening'
+    ) {
+      cancelSession();
+    }
+
+    const total = score.duration;
+    const offset = Math.min(
+      Math.max(0, value),
+      Math.max(0, total - 0.02),
+    );
+    sequenceOffset.value = offset;
+    lastStartOffset.value = offset;
+    listeningElapsed.value = offset;
+    listeningProgress.value = total > 0 ? offset / total : 0;
+    currentNoteIndex.value = findNoteIndex(score.notes, offset);
+    const note = score.notes[currentNoteIndex.value];
+    target.value = note
+      ? midiToTarget(note.midi, settings.value.a4)
+      : null;
+    result.value = null;
+    sequenceResult.value = null;
+    frames.length = 0;
+    currentFrame.value = null;
+    state.value = 'idle';
+  }
+
+  async function startSequence(
+    score: PracticeScore,
+    playReference = true,
+    startOffset = 0,
+  ): Promise<void> {
     if (!score.notes.length) return;
 
     const ready = await ensureAudio();
@@ -632,9 +872,19 @@ export function usePracticeSession(settings: Ref<Settings>) {
 
     await e.resume();
     e.setDetectionEnabled(true);
+    clearPreviewTimer();
+    isPreviewing.value = false;
 
     mode.value = score.kind === 'scale' ? 'scale' : 'score';
     settings.value.practiceMode = mode.value;
+
+    const total = score.duration;
+    const safeOffset = Math.min(
+      Math.max(0, startOffset),
+      Math.max(0, total - 0.02),
+    );
+    sequenceOffset.value = safeOffset;
+    lastStartOffset.value = safeOffset;
 
     const token = ++sessionToken;
     e.stopReference();
@@ -644,39 +894,49 @@ export function usePracticeSession(settings: Ref<Settings>) {
     result.value = null;
     error.value = null;
     currentFrame.value = null;
-    listeningElapsed.value = 0;
-    listeningProgress.value = 0;
+    listeningElapsed.value = safeOffset;
+    listeningProgress.value = total > 0 ? safeOffset / total : 0;
     frames.length = 0;
-    currentNoteIndex.value = 0;
+    currentNoteIndex.value = findNoteIndex(score.notes, safeOffset);
     sequenceStartedAt.value = 0;
     armedAt = 0;
     lastVoicedAt = 0;
     voicedStreak = 0;
 
-    const firstNote = score.notes[0];
-    target.value = midiToTarget(firstNote.midi, settings.value.a4);
-    state.value = 'playing';
+    const currentNote = score.notes[currentNoteIndex.value];
+    if (currentNote) {
+      target.value = midiToTarget(currentNote.midi, settings.value.a4);
+    }
+    state.value = playReference ? 'playing' : 'armed';
 
-    const tones = score.notes.map((note) => ({
-      midi: note.midi,
-      hz: midiToHz(note.midi, settings.value.a4),
-      duration: note.duration,
-    }));
+    if (playReference) {
+      const tones = score.notes.map((note) => ({
+        midi: note.midi,
+        hz: midiToHz(note.midi, settings.value.a4),
+        start: note.start,
+        duration: note.duration,
+        velocity: note.velocity,
+      }));
 
-    await e.playSequenceAndWait(
-      tones,
-      settings.value.referenceVolume,
-      settings.value.referenceMode,
-    );
+      await e.playSequenceAndWait(
+        tones,
+        settings.value.referenceVolume,
+        settings.value.referenceMode,
+        safeOffset,
+      );
 
-    if (token !== sessionToken) return;
+      if (token !== sessionToken) return;
+      state.value = 'armed';
+    }
 
-    state.value = 'armed';
     armedAt = e.currentTime;
     lastVoicedAt = 0;
     voicedStreak = 0;
-    currentNoteIndex.value = 0;
-    target.value = midiToTarget(firstNote.midi, settings.value.a4);
+    currentNoteIndex.value = findNoteIndex(score.notes, safeOffset);
+    const nextNote = score.notes[currentNoteIndex.value];
+    if (nextNote) {
+      target.value = midiToTarget(nextNote.midi, settings.value.a4);
+    }
     tracker.reset();
   }
 
@@ -693,13 +953,37 @@ export function usePracticeSession(settings: Ref<Settings>) {
     engine.value?.stopReference();
     engine.value?.setDetectionEnabled(false);
 
+    const startPosition = Math.min(
+      score.duration,
+      Math.max(0, lastStartOffset.value),
+    );
+    const endPosition =
+      state.value === 'listening'
+        ? Math.min(
+            score.duration,
+            Math.max(startPosition, listeningElapsed.value),
+          )
+        : startPosition;
+
+    // 只评分本次实际覆盖的片段，避免从 30 秒开始练 2 秒却给全曲打分。
+    const practicedOriginal = score.notes.filter(
+      (note) =>
+        note.start < endPosition - 0.01 &&
+        note.start + note.duration > startPosition + 0.01,
+    );
+    const practicedNotes = practicedOriginal.map((note) => ({
+      ...note,
+      start: Math.max(0, note.start - startPosition),
+    }));
+
     const start =
-      state.value === 'listening' ? sequenceStartedAt.value : 0;
+      state.value === 'listening'
+        ? sequenceStartedAt.value + startPosition
+        : 0;
     const sequenceFrames = state.value === 'listening' ? frames : [];
-    const total = totalDuration(score.notes);
     const evaluation = evaluateSequence(
       sequenceFrames,
-      score.notes,
+      practicedNotes,
       start,
       {
         a4: settings.value.a4,
@@ -710,9 +994,23 @@ export function usePracticeSession(settings: Ref<Settings>) {
 
     sequenceResult.value = evaluation;
     state.value = 'result';
-    listeningElapsed.value = total;
+    listeningElapsed.value = endPosition;
     listeningProgress.value = evaluation.valid ? 1 : 0;
-    currentNoteIndex.value = score.notes.length - 1;
+
+    const lastPracticed = practicedOriginal.at(-1);
+    if (lastPracticed) {
+      const lastIndex = score.notes.indexOf(lastPracticed);
+      if (lastIndex >= 0) currentNoteIndex.value = lastIndex;
+      target.value = midiToTarget(lastPracticed.midi, settings.value.a4);
+    } else {
+      currentNoteIndex.value = score.notes.length - 1;
+    }
+
+    if (score.kind === 'midi') {
+      // 结果页的进度条回到本次开始位置，方便直接重练。
+      sequenceOffset.value = startPosition;
+      lastStartOffset.value = startPosition;
+    }
 
     const lastVoiced = [...frames]
       .reverse()
@@ -814,6 +1112,8 @@ export function usePracticeSession(settings: Ref<Settings>) {
 
   function cancelSession(): void {
     sessionToken++;
+    clearPreviewTimer();
+    isPreviewing.value = false;
     engine.value?.stopReference();
     engine.value?.setDetectionEnabled(false);
     state.value = 'idle';
@@ -836,7 +1136,17 @@ export function usePracticeSession(settings: Ref<Settings>) {
     voicedStreak = 0;
     tracker.reset();
 
-    if (mode.value !== 'single' && activeScore.value) {
+    if (mode.value === 'score' && activeScore.value) {
+      const offset = Math.min(
+        sequenceOffset.value,
+        activeScore.value.duration,
+      );
+      currentNoteIndex.value = findNoteIndex(activeScore.value.notes, offset);
+      const note = activeScore.value.notes[currentNoteIndex.value];
+      target.value = note
+        ? midiToTarget(note.midi, settings.value.a4)
+        : null;
+    } else if (mode.value !== 'single' && activeScore.value) {
       const firstNote = activeScore.value.notes[0];
       target.value = firstNote
         ? midiToTarget(firstNote.midi, settings.value.a4)
@@ -859,6 +1169,7 @@ export function usePracticeSession(settings: Ref<Settings>) {
 
   onBeforeUnmount(() => {
     sessionToken++;
+    clearPreviewTimer();
     engine.value?.dispose();
     engine.value = null;
   });
@@ -872,9 +1183,14 @@ export function usePracticeSession(settings: Ref<Settings>) {
     sequenceResult,
     activeScore,
     activeDuration,
-    customScoreError,
     currentNoteIndex,
     sequenceStartedAt,
+    sequenceOffset,
+    lastStartOffset,
+    isPreviewing,
+    midiScore,
+    midiError,
+    midiLoading,
     error,
     micReady,
     isInitializing,
@@ -891,17 +1207,22 @@ export function usePracticeSession(settings: Ref<Settings>) {
     ensureAudio,
     refreshDevices,
     changeDevice,
+    loadMidiBuffer,
     startNote,
     startRandom,
     startFree,
     startSequence,
     startActiveSequence,
+    startMidiPreview,
+    stopMidiPreview,
+    startMidiPractice,
+    seekMidi,
+    replayReference,
     retry,
     finishAttempt,
     finishFree,
     finishSequence,
     setMode,
-    applyCustomScore,
     cancelSession,
     clearError,
     clearHistory,

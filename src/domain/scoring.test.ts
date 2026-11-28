@@ -82,8 +82,8 @@ describe('evaluateAttempt', () => {
 
   it('scores a sequence note by note', () => {
     const notes: ScoreNote[] = [
-      { midi: 60, name: 'C4', duration: 0.8 },
-      { midi: 62, name: 'D4', duration: 0.8 },
+      { midi: 60, name: 'C4', start: 0, duration: 0.8 },
+      { midi: 62, name: 'D4', start: 0.8, duration: 0.8 },
     ];
     const start = 10;
     const frames: PitchFrame[] = [];
@@ -120,7 +120,7 @@ describe('evaluateAttempt', () => {
 
   it('returns no-voice when a sequence has no frames', () => {
     const notes: ScoreNote[] = [
-      { midi: 60, name: 'C4', duration: 0.8 },
+      { midi: 60, name: 'C4', start: 0, duration: 0.8 },
     ];
     const result = evaluateSequence([], notes, 0);
     expect(result.valid).toBe(false);

@@ -11,7 +11,6 @@ import HistoryCard from './components/HistoryCard.vue';
 import PianoKeyboard from './components/PianoKeyboard.vue';
 import PitchTrack from './components/PitchTrack.vue';
 import ResultCard from './components/ResultCard.vue';
-import ScoreEditor from './components/ScoreEditor.vue';
 import ScoreTrack from './components/ScoreTrack.vue';
 import SequenceResultCard from './components/SequenceResultCard.vue';
 import SettingsPanel from './components/SettingsPanel.vue';
@@ -33,10 +32,10 @@ import {
 import { loadSettings, saveSettings } from './domain/settings';
 import { solfegeForMidi } from './domain/solfege';
 import type { PracticeMode, TargetNote } from './domain/types';
+import builtinMidiUrl from './assets/midi/tianlong-babu.mid?url';
 
 const settings = ref(loadSettings());
 const showSettings = ref(false);
-const showScoreEditor = ref(false);
 const showGuide = ref(false);
 
 const {
@@ -48,9 +47,14 @@ const {
   sequenceResult,
   activeScore,
   activeDuration,
-  customScoreError,
   currentNoteIndex,
   sequenceStartedAt,
+  sequenceOffset,
+  lastStartOffset,
+  isPreviewing,
+  midiScore,
+  midiError,
+  midiLoading,
   error,
   micReady,
   isInitializing,
@@ -68,12 +72,17 @@ const {
   startRandom,
   startFree,
   startActiveSequence,
+  startMidiPreview,
+  stopMidiPreview,
+  startMidiPractice,
+  seekMidi,
+  replayReference,
   retry,
   finishAttempt,
   finishFree,
   finishSequence,
   setMode,
-  applyCustomScore,
+  loadMidiBuffer,
   cancelSession,
   changeDevice,
   refreshDevices,
@@ -84,13 +93,32 @@ const {
 const modeOptions: { value: PracticeMode; label: string }[] = [
   { value: 'single', label: '单音' },
   { value: 'scale', label: '音阶' },
-  { value: 'score', label: '曲谱' },
+  { value: 'score', label: 'MIDI' },
   { value: 'free', label: '自由' },
 ];
 
 const isFree = computed(() => mode.value === 'free');
+const isMidi = computed(() => mode.value === 'score');
 const isSequence = computed(
   () => mode.value === 'scale' || mode.value === 'score',
+);
+const midiReady = computed(
+  () => isMidi.value && Boolean(activeScore.value),
+);
+const midiPosition = computed(() => {
+  if (
+    state.value === 'playing' ||
+    state.value === 'armed' ||
+    state.value === 'listening'
+  ) {
+    return listeningElapsed.value;
+  }
+  return sequenceOffset.value;
+});
+const midiProgress = computed(() =>
+  activeDuration.value
+    ? Math.min(1, Math.max(0, midiPosition.value / activeDuration.value))
+    : 0,
 );
 const isSequenceRunning = computed(
   () =>
@@ -98,6 +126,11 @@ const isSequenceRunning = computed(
     (state.value === 'playing' ||
       state.value === 'armed' ||
       state.value === 'listening'),
+);
+const scoreTrackElapsed = computed(() =>
+  isMidi.value && state.value !== 'result'
+    ? midiPosition.value
+    : listeningElapsed.value,
 );
 
 watch(
@@ -196,27 +229,30 @@ function freeNoteTone(cents: number): 'in-tune' | 'sharp' | 'flat' {
 const targetEyebrow = computed(() => {
   if (isFree.value) return '自由检测';
   if (mode.value === 'scale') return '音阶练习';
-  if (mode.value === 'score') return '曲谱练习';
+  if (mode.value === 'score') return 'MIDI 曲谱';
   return '目标音';
 });
 
 const sequenceSubtitle = computed(() => {
   if (!isSequence.value) return '';
-  if (mode.value === 'score' && customScoreError.value) {
-    return customScoreError.value;
+  if (mode.value === 'score') {
+    if (midiLoading.value) return '正在解析 MIDI…';
+    if (midiError.value) return midiError.value;
   }
 
   const score = activeScore.value;
-  if (!score) return '还没有可练习的音符';
+  if (!score) {
+    return mode.value === 'score' ? '还没有可练习的 MIDI' : '还没有可练习的音符';
+  }
 
   const count = score.notes.length;
-  if (
-    state.value === 'listening' ||
-    state.value === 'result'
-  ) {
+  if (state.value === 'listening' || state.value === 'result') {
     return `${score.title} · 第 ${Math.max(1, currentNoteIndex.value + 1)}/${count} 音`;
   }
-  return `${score.title} · ${count} 个音`;
+  if (isPreviewing.value) {
+    return `${score.title} · 示例播放中`;
+  }
+  return `${score.title} · ${count} 个音 · ${formatDuration(score.duration)}`;
 });
 
 const targetSubtitle = computed(() => {
@@ -247,6 +283,24 @@ const primaryLabel = computed(() => {
     }
   }
 
+  if (isMidi.value) {
+    switch (state.value) {
+      case 'playing':
+        return isPreviewing.value ? '开始跟唱' : '停止';
+      case 'armed':
+        return '取消等待';
+      case 'listening':
+        return '结束并评分';
+      case 'result':
+        return '重新跟唱';
+      default:
+        if (!midiReady.value) {
+          return midiLoading.value ? '正在加载 MIDI…' : 'MIDI 未加载';
+        }
+        return '开始跟唱';
+    }
+  }
+
   if (isSequence.value) {
     switch (state.value) {
       case 'playing':
@@ -259,7 +313,7 @@ const primaryLabel = computed(() => {
         return '再练一次';
       default:
         if (!activeScore.value) return '曲谱无效';
-        return mode.value === 'scale' ? '开始唱音阶' : '开始唱曲谱';
+        return '开始唱音阶';
     }
   }
 
@@ -296,6 +350,27 @@ const liveMessage = computed(() => {
     }
   }
 
+  if (isMidi.value) {
+    switch (state.value) {
+      case 'playing':
+        return isPreviewing.value
+          ? '正在播放示例音。拖动进度条可以选择片段，再点开始跟唱。'
+          : '参考音播放中，准备从当前进度开始跟唱。';
+      case 'armed':
+        return '从当前进度开始唱，跟着滑动窗口里的蓝色目标音走。';
+      case 'listening':
+        return '跟着轨迹唱，蓝色表示准确，粉色表示有偏差。';
+      case 'result':
+        return '看看逐音结果，再拖动进度选择片段重练。';
+      default:
+        return midiReady.value
+          ? '拖动进度选择起点，先试听示例，再开始跟唱。'
+          : midiLoading.value
+            ? '正在加载内置 MIDI 曲谱…'
+            : '还没有加载可用的 MIDI 曲谱。';
+    }
+  }
+
   if (isSequence.value) {
     switch (state.value) {
       case 'playing':
@@ -307,9 +382,7 @@ const liveMessage = computed(() => {
       case 'result':
         return '看看逐音结果，再跟着轨迹练一次。';
       default:
-        return mode.value === 'scale'
-          ? '选好音阶后点击开始，先听参考再跟唱。'
-          : '编辑好曲谱后点击开始，先听参考再跟唱。';
+        return '选好音阶后点击开始，先听参考再跟唱。';
     }
   }
 
@@ -333,6 +406,7 @@ const level = computed(() => {
 });
 
 const statusTone = computed(() => {
+  if (isPreviewing.value) return 'online';
   if (!micReady.value) return 'offline';
   if (state.value === 'listening') return 'listening';
   if (state.value === 'result') return 'result';
@@ -369,6 +443,32 @@ async function primaryAction(): Promise<void> {
     return;
   }
 
+  if (isMidi.value) {
+    if (!midiReady.value) return;
+
+    if (isPreviewing.value) {
+      // 从示例播放直接切到跟唱检测，起点取当前播放位置。
+      await startMidiPractice(listeningElapsed.value);
+      return;
+    }
+
+    switch (state.value) {
+      case 'playing':
+      case 'armed':
+        cancelSession();
+        break;
+      case 'listening':
+        finishSequence('manual');
+        break;
+      case 'result':
+        await startMidiPractice(lastStartOffset.value);
+        break;
+      default:
+        await startMidiPractice(sequenceOffset.value);
+    }
+    return;
+  }
+
   if (isSequence.value) {
     switch (state.value) {
       case 'playing':
@@ -379,6 +479,9 @@ async function primaryAction(): Promise<void> {
         finishSequence('manual');
         break;
       case 'result':
+        // 结果页的“再练一次”直接等待发声；需要听参考时按 R。
+        await retry();
+        break;
       default:
         await startActiveSequence();
     }
@@ -405,9 +508,50 @@ async function primaryAction(): Promise<void> {
   }
 }
 
-function openScoreEditor(): void {
-  if (isSequenceRunning.value) return;
-  showScoreEditor.value = true;
+function formatDuration(seconds: number): string {
+  const total = Math.max(0, Math.round(seconds));
+  const minutes = Math.floor(total / 60);
+  const rest = String(total % 60).padStart(2, '0');
+  return `${minutes}:${rest}`;
+}
+
+function handleMidiFile(event: Event): void {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+
+  const title = file.name.replace(/\.(mid|midi)$/i, '') || 'MIDI 曲谱';
+  file
+    .arrayBuffer()
+    .then((buffer) => {
+      const ok = loadMidiBuffer(buffer, title);
+      if (!ok) {
+        error.value = midiError.value ?? 'MIDI 解析失败。';
+      }
+    })
+    .catch(() => {
+      error.value = '读取 MIDI 文件失败。';
+    });
+}
+
+function handleSeek(event: Event): void {
+  const value = Number((event.target as HTMLInputElement).value);
+  seekMidi(value);
+}
+
+async function loadBuiltinMidi(): Promise<void> {
+  try {
+    const response = await fetch(builtinMidiUrl);
+    if (!response.ok) throw new Error('fetch failed');
+    const buffer = await response.arrayBuffer();
+    const ok = loadMidiBuffer(buffer, '天龙八部之宿敌');
+    if (!ok) {
+      error.value = midiError.value ?? '内置 MIDI 解析失败。';
+    }
+  } catch {
+    error.value = '内置 MIDI 曲谱加载失败。';
+  }
 }
 
 function openGuide(): void {
@@ -419,11 +563,6 @@ function openGuide(): void {
     cancelSession();
   }
   showGuide.value = true;
-}
-
-function handleApplyScore(text: string): void {
-  const error = applyCustomScore(text);
-  if (!error) showScoreEditor.value = false;
 }
 
 function handleClearHistory(): void {
@@ -439,9 +578,7 @@ function onKeydown(event: KeyboardEvent): void {
   }
 
   if (event.code === 'Escape') {
-    if (showScoreEditor.value) {
-      showScoreEditor.value = false;
-    } else if (showSettings.value) {
+    if (showSettings.value) {
       showSettings.value = false;
     } else if (showStopButton.value) {
       cancelSession();
@@ -449,19 +586,17 @@ function onKeydown(event: KeyboardEvent): void {
     return;
   }
 
-  if (showScoreEditor.value || showSettings.value || event.repeat) return;
+  if (showSettings.value || event.repeat) return;
 
   const element = event.target as HTMLElement | null;
   const tag = element?.tagName?.toLowerCase();
   if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
   if (event.metaKey || event.ctrlKey || event.altKey) return;
 
-  // 高频操作：R 重听参考、A 再试一次、N / → 下一题（单音模式）
+  // 高频操作：R 重听参考；A 直接重试，不重播参考音；N / → 下一题（单音模式）
   if (event.code === 'KeyR') {
     event.preventDefault();
-    if (mode.value === 'single' ? target.value : activeScore.value) {
-      void retry();
-    }
+    void replayReference();
     return;
   }
 
@@ -516,6 +651,7 @@ watch(state, () => {
 
 onMounted(() => {
   window.addEventListener('keydown', onKeydown);
+  void loadBuiltinMidi();
 });
 
 onBeforeUnmount(() => {
@@ -668,7 +804,7 @@ onBeforeUnmount(() => {
                 type="button"
                 class="btn btn-ghost"
                 :disabled="isInitializing"
-                @click="retry"
+                @click="replayReference"
               >
                 重听参考
                 <kbd>R</kbd>
@@ -695,22 +831,13 @@ onBeforeUnmount(() => {
               </button>
             </template>
 
-            <template v-else>
-              <button
-                v-if="mode === 'score'"
-                type="button"
-                class="btn btn-ghost"
-                :disabled="isSequenceRunning"
-                @click="openScoreEditor"
-              >
-                编辑曲谱
-              </button>
+            <template v-else-if="!isMidi">
               <button
                 v-if="activeScore"
                 type="button"
                 class="btn btn-ghost"
                 :disabled="isInitializing"
-                @click="retry"
+                @click="replayReference"
               >
                 重听参考
                 <kbd>R</kbd>
@@ -744,9 +871,11 @@ onBeforeUnmount(() => {
                 {{
                   isFree
                     ? '连续音高'
-                    : isSequence
-                      ? '曲谱轨迹'
-                      : '音高轨迹'
+                    : isMidi
+                      ? 'MIDI 钢琴卷轴'
+                      : isSequence
+                        ? '曲谱轨迹'
+                        : '音高轨迹'
                 }}
               </span>
               <span class="track-legend">
@@ -754,9 +883,11 @@ onBeforeUnmount(() => {
                 {{
                   isFree
                     ? '蓝色准确 · 粉色偏高 · 靛蓝偏低'
-                    : isSequence
-                      ? '蓝色准确 · 粉色偏差'
-                      : `蓝色区域为 ±${settings.toleranceCents}¢ 目标带`
+                    : isMidi
+                      ? '滑动窗口 · 蓝色准确 · 粉色偏差'
+                      : isSequence
+                        ? '蓝色准确 · 粉色偏差'
+                        : `蓝色区域为 ±${settings.toleranceCents}¢ 目标带`
                 }}
               </span>
             </div>
@@ -775,15 +906,52 @@ onBeforeUnmount(() => {
               :notes="activeScore?.notes ?? []"
               :frames="frames"
               :start-time="sequenceStartedAt"
-              :elapsed="listeningElapsed"
+              :elapsed="scoreTrackElapsed"
               :current-index="currentNoteIndex"
               :tolerance="settings.toleranceCents"
               :state="state"
+              :window-seconds="16"
+              :midi-mode="isMidi"
             />
 
             <div class="timer-slot">
               <div
-                v-if="isFree"
+                v-if="isMidi"
+                class="listen-timer"
+                :class="{ waiting: state === 'idle' || state === 'result' }"
+              >
+                <span class="listen-label">
+                  {{
+                    isPreviewing
+                      ? '示例播放'
+                      : state === 'playing'
+                        ? '听参考音'
+                        : state === 'armed'
+                          ? '等待发声'
+                          : state === 'listening'
+                            ? '跟唱检测'
+                            : state === 'result'
+                              ? '评分完成'
+                              : 'MIDI 曲谱'
+                  }}
+                </span>
+                <div class="listen-track" aria-hidden="true">
+                  <i
+                    :style="{
+                      width: `${state === 'result' ? 100 : midiProgress * 100}%`,
+                    }"
+                  ></i>
+                </div>
+                <span class="listen-time">
+                  {{
+                    state === 'result'
+                      ? `本次 ${formatDuration(sequenceResult?.duration ?? activeDuration)}`
+                      : `${formatDuration(midiPosition)} / ${formatDuration(activeDuration)}`
+                  }}
+                </span>
+              </div>
+              <div
+                v-else-if="isFree"
                 class="listen-timer free-timer"
                 :class="{ waiting: state !== 'listening' }"
               >
@@ -967,22 +1135,72 @@ onBeforeUnmount(() => {
           </template>
 
           <template v-else>
-            <span class="seq-summary">
-              {{ activeScore?.title ?? '曲谱格式待修正' }}
-              <b v-if="activeScore">
-                {{ activeScore.notes.length }} 音 ·
-                {{ activeDuration.toFixed(1) }}s
-              </b>
-            </span>
+            <div class="midi-toolbar">
+              <div class="midi-song-row">
+                <span class="seq-summary">
+                  {{ activeScore?.title ?? 'MIDI 曲谱' }}
+                  <b v-if="activeScore">
+                    {{ activeScore.bpm ?? '—' }} BPM ·
+                    {{ activeScore.notes.length }} 音 ·
+                    {{ formatDuration(activeDuration) }}
+                  </b>
+                </span>
 
-            <span class="seq-notes" v-if="activeScore">
-              {{ activeScore.notes.slice(0, 10).map((note) => note.name).join(' ') }}
-              <em v-if="activeScore.notes.length > 10">…</em>
-            </span>
+                <label class="midi-import-btn">
+                  导入 MIDI
+                  <input
+                    type="file"
+                    accept=".mid,.midi,audio/midi"
+                    @change="handleMidiFile"
+                  />
+                </label>
 
-            <span v-if="customScoreError" class="seq-error">
-              {{ customScoreError }}
-            </span>
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-sm"
+                  :disabled="!midiReady || isInitializing"
+                  @click="
+                    isPreviewing
+                      ? stopMidiPreview(true)
+                      : startMidiPreview(
+                          state === 'listening'
+                            ? listeningElapsed
+                            : sequenceOffset,
+                        )
+                  "
+                >
+                  {{ isPreviewing ? '停止示例' : '播放示例' }}
+                </button>
+              </div>
+
+              <div class="midi-progress-row">
+                <input
+                  class="midi-progress"
+                  type="range"
+                  min="0"
+                  :max="Math.max(0.01, activeDuration)"
+                  step="0.1"
+                  :value="midiPosition"
+                  :disabled="!midiReady || state === 'listening' || state === 'armed'"
+                  aria-label="MIDI 曲谱进度"
+                  @input="handleSeek"
+                />
+                <span class="midi-time">
+                  {{ formatDuration(midiPosition) }} /
+                  {{ formatDuration(activeDuration) }}
+                </span>
+              </div>
+
+              <div v-if="midiLoading" class="midi-note">
+                正在解析内置 MIDI…
+              </div>
+              <div v-else-if="midiError" class="seq-error">
+                {{ midiError }}
+              </div>
+              <div v-else class="midi-note">
+                拖动进度选择起点；先听示例，或直接开始跟唱。
+              </div>
+            </div>
           </template>
         </div>
 
@@ -1014,29 +1232,40 @@ onBeforeUnmount(() => {
           <span v-else-if="mode === 'single'" class="shortcut-hint">
             <kbd>Space</kbd> 开始 / 停止
             <span>·</span>
-            <kbd>R</kbd> 重听
+            <kbd>R</kbd> 重听参考
             <span>·</span>
-            <kbd>A</kbd> 再试
+            <kbd>A</kbd> 直接再试
             <span>·</span>
             <kbd>N</kbd> 下一题
           </span>
           <span v-else class="shortcut-hint">
             <kbd>Space</kbd> 开始 / 停止
             <span>·</span>
-            <kbd>R</kbd> 重听
+            <kbd>R</kbd> 重听参考
             <span>·</span>
-            <kbd>A</kbd> 重练
+            <kbd>A</kbd> 直接重练
           </span>
         </div>
       </section>
 
       <aside class="sidebar">
-        <div v-if="!micReady" class="welcome-card panel">
+        <div v-if="!micReady && !isPreviewing" class="welcome-card panel">
           <span class="welcome-icon" aria-hidden="true">🎧</span>
           <span class="eyebrow">开始之前</span>
-          <h2>{{ isFree ? '先戴耳机，再自由唱' : '先戴耳机，再开始' }}</h2>
+          <h2>
+            {{
+              isFree
+                ? '先戴耳机，再自由唱'
+                : isMidi
+                  ? '先戴耳机，再跟唱'
+                  : '先戴耳机，再开始'
+            }}
+          </h2>
           <p v-if="isFree">
             自由练习不需要参考音。戴上耳机可以减少环境噪声，然后唱任意舒适的音，实时查看音准。
+          </p>
+          <p v-else-if="isMidi">
+            先播放示例音熟悉旋律，再拖动进度选择起点，跟着钢琴卷轴开始跟唱。
           </p>
           <p v-else>
             这个工具会播放参考音，同时用麦克风听你唱。外放会让两者混在一起，所以请使用耳机。
@@ -1046,7 +1275,15 @@ onBeforeUnmount(() => {
             <li><b>2</b><span>允许麦克风</span></li>
             <li>
               <b>3</b>
-              <span>{{ isFree ? '唱任意音，实时看音准' : '跟着参考音唱长音' }}</span>
+              <span>
+                {{
+                  isFree
+                    ? '唱任意音，实时看音准'
+                    : isMidi
+                      ? '从当前进度开始跟唱'
+                      : '跟着参考音唱长音'
+                }}
+              </span>
             </li>
           </ol>
           <button
@@ -1060,10 +1297,12 @@ onBeforeUnmount(() => {
                 ? '正在请求麦克风…'
                 : isFree
                   ? '开始自由检测'
-                  : mode === 'scale'
-                    ? '开始唱音阶'
-                    : mode === 'score'
-                      ? '开始唱曲谱'
+                  : isMidi
+                    ? midiLoading
+                      ? '正在加载 MIDI…'
+                      : '开始跟唱'
+                    : mode === 'scale'
+                      ? '开始唱音阶'
                       : '开始练习'
             }}
           </button>
@@ -1089,7 +1328,6 @@ onBeforeUnmount(() => {
           :mode="mode === 'scale' ? 'scale' : 'score'"
           :show-solfege="settings.showSolfege"
           @retry="retry"
-          @edit="openScoreEditor"
         />
 
         <div v-else class="live-card panel">
@@ -1114,6 +1352,12 @@ onBeforeUnmount(() => {
             <span>· 看「在调率」和「稳定度」检查发声</span>
             <span>· 从低到高滑唱，可以看到自己的音域</span>
             <span>· 自由模式不写入评分记录</span>
+          </div>
+          <div v-else-if="isMidi" class="live-tips">
+            <span>· 先播放示例熟悉旋律，再开始跟唱</span>
+            <span>· 拖动进度可选择练习片段</span>
+            <span>· 蓝色表示准确，粉色表示有偏差</span>
+            <span>· R 播放示例，A 直接重练</span>
           </div>
           <div v-else-if="mode === 'single'" class="live-tips">
             <span>· 唱「啊」或「哦」更容易检测</span>
@@ -1151,12 +1395,6 @@ onBeforeUnmount(() => {
       :mic-ready="micReady"
       @device-change="changeDevice"
       @refresh-devices="refreshDevices"
-    />
-
-    <ScoreEditor
-      v-model:open="showScoreEditor"
-      :initial-text="settings.customScoreText"
-      @apply="handleApplyScore"
     />
   </div>
 </template>

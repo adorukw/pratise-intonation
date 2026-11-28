@@ -1,5 +1,4 @@
 import { clamp, midiToName } from './notes';
-import { DEFAULT_SCORE_TEXT } from './score';
 import type { Settings } from './types';
 
 const SETTINGS_KEY = 'intonation.settings.v1';
@@ -15,7 +14,6 @@ export const DEFAULT_SETTINGS: Settings = {
   scaleRootMidi: 60,
   scaleType: 'major',
   scaleDirection: 'up',
-  customScoreText: DEFAULT_SCORE_TEXT,
   lowMidi: 48, // C3
   highMidi: 84, // C6
   inputDeviceId: '',
@@ -91,11 +89,6 @@ export function loadSettings(): Settings {
         value.scaleDirection === 'down' || value.scaleDirection === 'updown'
           ? value.scaleDirection
           : 'up',
-      customScoreText:
-        typeof value.customScoreText === 'string' &&
-        value.customScoreText.trim()
-          ? value.customScoreText
-          : DEFAULT_SCORE_TEXT,
       lowMidi,
       highMidi,
       inputDeviceId:

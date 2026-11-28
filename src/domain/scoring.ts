@@ -145,10 +145,9 @@ export function evaluateSequence(
 ): SequenceScoreResult {
   const a4 = options.a4 ?? 440;
   const duration = totalDuration(notes);
-  let cursor = 0;
 
   const noteResults = notes.map((note) => {
-    const start = cursor;
+    const start = note.start;
     const end = start + note.duration;
     const grace = Math.min(0.12, note.duration * 0.16);
     const segment = frames.filter(
@@ -162,7 +161,6 @@ export function evaluateSequence(
       targetMidi: note.midi,
     });
 
-    cursor = end;
     return { note, start, end, result };
   });
 

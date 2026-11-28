@@ -17,7 +17,6 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (event: 'retry'): void;
-  (event: 'edit'): void;
 }>();
 
 const gradeLabel = computed(() => {
@@ -137,14 +136,6 @@ function chipTitle(item: SequenceNoteResult): string {
     </div>
 
     <div class="result-actions">
-      <button
-        v-if="mode === 'score'"
-        type="button"
-        class="btn btn-ghost"
-        @click="emit('edit')"
-      >
-        编辑曲谱
-      </button>
       <button type="button" class="btn btn-primary" @click="emit('retry')">
         再练一次
         <kbd>A</kbd>

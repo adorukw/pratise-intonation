@@ -55,7 +55,6 @@ function resetSettings(): void {
     scaleRootMidi: current.scaleRootMidi,
     scaleType: current.scaleType,
     scaleDirection: current.scaleDirection,
-    customScoreText: current.customScoreText,
   };
 }
 </script>
@@ -187,6 +186,7 @@ function resetSettings(): void {
             </label>
             <p class="hint">
               唱名由浏览器实时合成，音高与目标音一致；变化音会借用基础唱名。
+              MIDI 曲谱的示例播放统一使用纯音，避免长曲合成过多唱名。
             </p>
 
             <label class="field">

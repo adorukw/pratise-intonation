@@ -12,6 +12,10 @@ const props = defineProps<{
   currentIndex: number;
   tolerance: number;
   state: PracticeState;
+  /** 滑动窗口显示的秒数。 */
+  windowSeconds?: number;
+  /** MIDI 模式使用不同的空状态提示。 */
+  midiMode?: boolean;
 }>();
 
 const wrap = ref<HTMLDivElement | null>(null);
@@ -29,15 +33,29 @@ const COLORS = {
 };
 
 const duration = computed(() => totalDuration(props.notes));
-const layout = computed(() => {
-  let cursor = 0;
-  return props.notes.map((note, index) => {
-    const start = cursor;
-    const end = start + note.duration;
-    cursor = end;
-    return { note, index, start, end };
-  });
+const windowSize = computed(() => props.windowSeconds ?? 16);
+const visibleStart = computed(() => {
+  if (duration.value <= windowSize.value) return 0;
+  const current = Math.max(0, Math.min(duration.value, props.elapsed));
+  return Math.max(
+    0,
+    Math.min(
+      duration.value - windowSize.value,
+      current - windowSize.value * 0.35,
+    ),
+  );
 });
+const visibleEnd = computed(() =>
+  Math.min(duration.value, visibleStart.value + windowSize.value),
+);
+const layout = computed(() =>
+  props.notes.map((note, index) => ({
+    note,
+    index,
+    start: note.start,
+    end: note.start + note.duration,
+  })),
+);
 const midiBounds = computed(() => {
   if (!props.notes.length) return { min: 55, max: 72 };
   const values = props.notes.map((note) => note.midi);
@@ -102,8 +120,11 @@ function draw(): void {
   const midiToY = (midi: number) =>
     padding.top +
     ((max - midi) / Math.max(1, max - min)) * plotHeight;
+  const start = visibleStart.value;
+  const end = visibleEnd.value;
+  const span = Math.max(0.01, end - start);
   const timeToX = (time: number) =>
-    padding.left + (time / total) * plotWidth;
+    padding.left + ((time - start) / span) * plotWidth;
 
   ctx.font =
     '9px Inter, "PingFang SC", "Microsoft YaHei", ui-sans-serif, sans-serif';
@@ -126,10 +147,12 @@ function draw(): void {
     }
   }
 
-  // 时间刻度
+  // 时间刻度：跟随当前窗口移动
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
-  for (let second = 0; second <= total; second += Math.max(2, Math.ceil(total / 4))) {
+  const tickStep = span > 24 ? 8 : span > 12 ? 4 : 2;
+  const firstTick = Math.ceil(start / tickStep) * tickStep;
+  for (let second = firstTick; second <= end + 0.01; second += tickStep) {
     const x = timeToX(second);
     ctx.strokeStyle = COLORS.grid;
     ctx.beginPath();
@@ -137,14 +160,18 @@ function draw(): void {
     ctx.lineTo(x, padding.top + plotHeight);
     ctx.stroke();
     ctx.fillStyle = COLORS.muted;
-    ctx.fillText(`${second}s`, x, padding.top + plotHeight + 7);
+    const label = second >= 60
+      ? `${Math.floor(second / 60)}:${String(Math.round(second % 60)).padStart(2, '0')}`
+      : `${Math.round(second)}s`;
+    ctx.fillText(label, x, padding.top + plotHeight + 7);
   }
 
   // 目标音符块
   const activeIndex = props.currentIndex;
   for (const item of layout.value) {
-    const x1 = timeToX(item.start);
-    const x2 = timeToX(item.end);
+    if (item.end < start || item.start > end) continue;
+    const x1 = timeToX(Math.max(item.start, start));
+    const x2 = timeToX(Math.min(item.end, end));
     const y = midiToY(item.note.midi);
     const w = Math.max(2, x2 - x1 - 2);
     const h = Math.max(10, Math.min(16, plotHeight / Math.max(8, max - min)));
@@ -183,7 +210,8 @@ function draw(): void {
   }
 
   // 用户音高轨迹
-  const hasStart = props.startTime > 0;
+  // 从中间片段开始时，音频时间轴起点可能为负数，不能用 > 0 判断。
+  const hasStart = props.startTime !== 0;
   let previous: { x: number; y: number; time: number; inTune: boolean } | null =
     null;
 
@@ -250,8 +278,9 @@ function draw(): void {
   }
 
   // 播放头
-  if (hasStart) {
-    const playX = timeToX(Math.min(total, Math.max(0, props.elapsed)));
+  const playTime = Math.min(total, Math.max(0, props.elapsed));
+  if (hasStart && playTime >= start && playTime <= end) {
+    const playX = timeToX(playTime);
     ctx.strokeStyle = 'rgba(0, 174, 236, 0.55)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
@@ -267,8 +296,15 @@ function draw(): void {
       '11px Inter, "PingFang SC", "Microsoft YaHei", ui-sans-serif, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const hint =
-      props.state === 'playing'
+    const hint = props.midiMode
+      ? props.state === 'playing'
+        ? '示例播放中，点「开始跟唱」从当前位置进入检测'
+        : props.state === 'armed'
+          ? '从当前进度开始唱'
+          : props.state === 'result'
+            ? '练习完成'
+            : '拖动进度选择片段，再开始跟唱'
+      : props.state === 'playing'
         ? '先听一遍参考，再准备跟唱'
         : props.state === 'armed'
           ? '从第一个音开始唱'

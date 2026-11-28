@@ -80,7 +80,7 @@ function startPractice(): void {
             <strong>目录</strong>
             <a href="#guide-quick">01 快速开始</a>
             <a href="#guide-modes">02 四种练习模式</a>
-            <a href="#guide-score">03 曲谱语法</a>
+            <a href="#guide-score">03 MIDI 曲谱</a>
             <a href="#guide-metrics">04 怎么看评分</a>
             <a href="#guide-route">05 四周音准路线</a>
             <a href="#guide-vocal">06 声乐基础</a>
@@ -113,7 +113,7 @@ function startPractice(): void {
                 <div class="quick-card">
                   <b>3</b>
                   <h3>先听一遍</h3>
-                  <p>单音/音阶/曲谱先听完参考音再唱；自由模式不需要参考音，直接唱任意舒适的音。</p>
+                  <p>单音/音阶先听参考；MIDI 曲谱可以先播放示例；自由模式直接唱任意舒适的音。</p>
                 </div>
                 <div class="quick-card">
                   <b>4</b>
@@ -159,9 +159,9 @@ function startPractice(): void {
                   <span>选根音、音阶类型和方向，先听完整段，再从第一个音跟唱。</span>
                 </div>
                 <div class="mode-row">
-                  <span><b>曲谱</b></span>
-                  <span>旋律片段、自己指定的音和时值</span>
-                  <span>编辑音符与秒数，应用后先听参考，再跟钢琴卷轴唱。</span>
+                  <span><b>MIDI</b></span>
+                  <span>完整歌曲旋律、片段跟唱、滑动钢琴卷轴</span>
+                  <span>内置歌曲或导入单旋律 MIDI，拖动进度选段，先播放示例，再开始跟唱。</span>
                 </div>
                 <div class="mode-row">
                   <span><b>自由</b></span>
@@ -179,10 +179,10 @@ function startPractice(): void {
                   </p>
                 </div>
                 <div class="note-card">
-                  <h3>曲谱模式怎么用</h3>
+                  <h3>MIDI 模式怎么用</h3>
                   <p>
-                    想练一句歌，就把那句旋律拆成音名和时长。比如《小星星》开头是
-                    <code>C4 C4 G4 G4 A4 A4 G4</code>，每个音先给 0.7–1.2 秒。
+                    内置了一首示例曲。也可以导入自己的<strong>单旋律 MIDI</strong>。
+                    拖动进度条选择起点，先点「播放示例」听旋律，再点「开始跟唱」进入检测。
                   </p>
                 </div>
               </div>
@@ -192,40 +192,43 @@ function startPractice(): void {
               <header class="section-head">
                 <span class="section-no">03</span>
                 <div>
-                  <h2>曲谱语法</h2>
-                  <p>每行一个音：音名 + 持续秒数。</p>
+                  <h2>MIDI 曲谱</h2>
+                  <p>读取单旋律 MIDI，播放示例、选择片段，再跟钢琴卷轴唱。</p>
                 </div>
               </header>
 
-              <pre class="code-block"><code>C4 0.8
-D4 0.8
-E4 0.8
-G4 1.2</code></pre>
-
               <div class="rule-grid">
                 <div>
-                  <h3>音名写法</h3>
-                  <p>大写字母 + 可选 # 或 b + 八度。中央 C 是 <code>C4</code>，升 C4 是 <code>C#4</code>。</p>
+                  <h3>内置示例</h3>
+                  <p>进入 MIDI 模式会自动加载内置曲目，显示 BPM、音符数和总时长。</p>
                 </div>
                 <div>
-                  <h3>时长</h3>
-                  <p>单位是秒。单个音 0.1–10 秒，曲谱总长最多 60 秒。</p>
+                  <h3>导入文件</h3>
+                  <p>点击「导入 MIDI」选择 <code>.mid</code> 或 <code>.midi</code>。文件只在浏览器里解析，不会上传。</p>
                 </div>
                 <div>
-                  <h3>数量</h3>
-                  <p>最多 64 个音。编辑器会实时校验并显示预览。</p>
+                  <h3>调整进度</h3>
+                  <p>拖动进度条选择练习起点。播放示例或跟唱检测都会从当前位置开始。</p>
                 </div>
                 <div>
-                  <h3>也支持</h3>
-                  <p><code>C4:0.8</code>、逗号/分号分隔、大小写混写，内部会统一规范。</p>
+                  <h3>模式限制</h3>
+                  <p>目前只支持单旋律。包含和弦、复调或多声部的 MIDI 会提示不支持。</p>
                 </div>
               </div>
 
               <div class="callout soft">
-                <strong>开始练旋律时，先慢后快</strong>
+                <strong>先听示例，再切到跟唱</strong>
                 <p>
-                  如果一句旋律唱不准，把每个音拉长到 1–1.5 秒，先确认每个音都能站稳；
-                  再把时长缩回原速。不要一上来就跟着快节奏硬唱。
+                  听示例时，底部主按钮是「开始跟唱」；点击后会从当前播放位置直接进入检测。
+                  想停下来只保留进度，点工具栏里的「停止示例」。
+                </p>
+              </div>
+
+              <div class="callout soft">
+                <strong>滑动钢琴卷轴</strong>
+                <p>
+                  卷轴只显示当前前后约 16 秒，播放头会自动跟随。先练一小段，熟悉后再拖动进度继续。
+                  跟唱时进度条会锁定，结束后可以回到本次起点重练。
                 </p>
               </div>
             </section>
@@ -245,7 +248,7 @@ G4 1.2</code></pre>
                 <div><b>命中率</b><span>有多少时间落在容差范围内。容差越严格，越难保持。</span></div>
                 <div><b>稳定度</b><span>长音是否晃动。颤音和气息不稳都会让它变大。</span></div>
                 <div><b>八度</b><span>音名对但八度不对时，界面会单独提示。</span></div>
-                <div><b>逐音结果</b><span>音阶/曲谱里每个音的颜色，快速找到是哪几个音拖后腿。</span></div>
+                <div><b>逐音结果</b><span>音阶/MIDI 片段里每个音的颜色，快速找到是哪几个音拖后腿。</span></div>
               </div>
 
               <div class="tolerance-row">
@@ -288,14 +291,14 @@ G4 1.2</code></pre>
                   <span class="week-no">第 3 周</span>
                   <div>
                     <h3>音程与短旋律</h3>
-                    <p>练三度、五度、八度音程；用曲谱模式输入 4–8 个音的短句。先把每个音唱清楚，再把句子连起来。</p>
+                    <p>练三度、五度、八度音程；用 MIDI 曲谱选 4–8 个音的短片段。先把每个音唱清楚，再把句子连起来。</p>
                   </div>
                 </div>
                 <div class="week-item">
                   <span class="week-no">第 4 周</span>
                   <div>
                     <h3>迁移到歌曲片段</h3>
-                    <p>把熟悉歌曲的一句旋律拆成曲谱，降速练习。录一遍回放，对比“自己听到的”和“实际唱出的”。</p>
+                    <p>导入熟悉歌曲的单旋律 MIDI，选一句旋律反复练。录一遍回放，对比“自己听到的”和“实际唱出的”。</p>
                   </div>
                 </div>
               </div>
@@ -306,7 +309,7 @@ G4 1.2</code></pre>
                   <li>2 分钟：放松肩颈，做几次慢吸慢呼。</li>
                   <li>3 分钟：哼鸣或唇颤，找到轻松的声音。</li>
                   <li>5 分钟：单音或音阶，专注一个目标。</li>
-                  <li>3 分钟：曲谱短句，把音连起来。</li>
+                  <li>3 分钟：MIDI 短片段，把音连起来。</li>
                   <li>2 分钟：录一遍回放，记一个问题，明天改。</li>
                 </ol>
               </div>
@@ -373,7 +376,7 @@ G4 1.2</code></pre>
                 <div class="plan-row"><span>3</span><span>五声音阶上行，唱 3 遍</span><span>换音时不停顿</span></div>
                 <div class="plan-row"><span>4</span><span>大调音阶上行 + 下行</span><span>上下行音高一致</span></div>
                 <div class="plan-row"><span>5</span><span>三度/五度音程，各 5 组</span><span>音程距离感</span></div>
-                <div class="plan-row"><span>6</span><span>《小星星》前两句，曲谱模式降速</span><span>把音连成句子</span></div>
+                <div class="plan-row"><span>6</span><span>《小星星》前两句，MIDI 选段</span><span>把音连成句子</span></div>
                 <div class="plan-row"><span>7</span><span>录一段 30 秒回放，挑一个问题</span><span>建立自我反馈</span></div>
               </div>
             </section>
@@ -434,7 +437,7 @@ G4 1.2</code></pre>
               <div class="guide-cta">
                 <div>
                   <strong>现在去练 10 分钟</strong>
-                  <p>先单音，再音阶，最后用曲谱练一句旋律。</p>
+                  <p>先单音，再音阶，最后用 MIDI 曲谱练一句旋律。</p>
                 </div>
                 <button type="button" class="btn btn-primary" @click="startPractice">
                   回到练习
