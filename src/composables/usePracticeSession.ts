@@ -10,7 +10,7 @@ import { AudioEngine } from '../audio/AudioEngine';
 import { PitchTracker } from '../audio/PitchTracker';
 import { summarizeFreePractice } from '../domain/free';
 import { parseMidiBuffer } from '../domain/midi';
-import { midiToHz, midiToTarget } from '../domain/notes';
+import { midiToHz, midiToName, midiToTarget } from '../domain/notes';
 import { findNoteIndex, makeScaleScore } from '../domain/score';
 import { evaluateAttempt, evaluateSequence } from '../domain/scoring';
 import { solfegeForMidi } from '../domain/solfege';
@@ -29,7 +29,44 @@ import type {
 } from '../domain/types';
 
 const HISTORY_KEY = 'intonation.history.v1';
+const MIDI_TRANSPOSE_KEY = 'intonation.midiTranspose.v1';
 const MAX_HISTORY = 30;
+const MAX_TRANSPOSE = 24;
+
+function clampTranspose(value: number): number {
+  return Math.min(
+    MAX_TRANSPOSE,
+    Math.max(-MAX_TRANSPOSE, Math.round(value)),
+  );
+}
+
+function loadMidiTranspose(title: string): number {
+  try {
+    const raw = localStorage.getItem(MIDI_TRANSPOSE_KEY);
+    if (!raw) return 0;
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return 0;
+    const value = (parsed as Record<string, unknown>)[title];
+    return typeof value === 'number' ? clampTranspose(value) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function saveMidiTranspose(title: string, value: number): void {
+  try {
+    const raw = localStorage.getItem(MIDI_TRANSPOSE_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : {};
+    const map =
+      parsed && typeof parsed === 'object'
+        ? (parsed as Record<string, number>)
+        : {};
+    map[title] = clampTranspose(value);
+    localStorage.setItem(MIDI_TRANSPOSE_KEY, JSON.stringify(map));
+  } catch {
+    // 隐私模式下忽略
+  }
+}
 
 function createId(): string {
   if (
@@ -93,6 +130,7 @@ export function usePracticeSession(settings: Ref<Settings>) {
   const lastStartOffset = ref(0);
   const isPreviewing = ref(false);
   const midiScore = ref<PracticeScore | null>(null);
+  const midiTranspose = ref(0);
   const midiError = ref<string | null>(null);
   const midiLoading = ref(false);
   const freeElapsed = ref(0);
@@ -126,9 +164,23 @@ export function usePracticeSession(settings: Ref<Settings>) {
       settings.value.scaleDirection,
     ),
   );
+  const transposedMidiScore = computed<PracticeScore | null>(() => {
+    const score = midiScore.value;
+    if (!score || !midiTranspose.value) return score;
+
+    const shift = midiTranspose.value;
+    return {
+      ...score,
+      notes: score.notes.map((note) => ({
+        ...note,
+        midi: note.midi + shift,
+        name: midiToName(note.midi + shift),
+      })),
+    };
+  });
   const activeScore = computed<PracticeScore | null>(() => {
     if (mode.value === 'scale') return scaleScore.value;
-    if (mode.value === 'score') return midiScore.value;
+    if (mode.value === 'score') return transposedMidiScore.value;
     return null;
   });
   const activeDuration = computed(() =>
@@ -238,6 +290,7 @@ export function usePracticeSession(settings: Ref<Settings>) {
 
     midiError.value = null;
     midiScore.value = parsed.score;
+    midiTranspose.value = loadMidiTranspose(parsed.score.title);
     sequenceOffset.value = 0;
     lastStartOffset.value = 0;
 
@@ -247,6 +300,17 @@ export function usePracticeSession(settings: Ref<Settings>) {
     }
 
     return true;
+  }
+
+  function setMidiTranspose(value: number): void {
+    if (!midiScore.value) return;
+    const next = clampTranspose(value);
+    if (next === midiTranspose.value) return;
+
+    cancelSession();
+    midiTranspose.value = next;
+    saveMidiTranspose(midiScore.value.title, next);
+    if (mode.value === 'score') syncSequencePreview();
   }
 
   function setMode(next: PracticeMode): void {
@@ -758,8 +822,8 @@ export function usePracticeSession(settings: Ref<Settings>) {
   async function startMidiPreview(
     offset = sequenceOffset.value,
   ): Promise<void> {
-    const score = midiScore.value;
-    if (mode.value !== 'score' || !score) return;
+    const score = mode.value === 'score' ? activeScore.value : null;
+    if (!score) return;
 
     const ready = await ensureAudioOutput();
     if (!ready || mode.value !== 'score') return;
@@ -834,13 +898,14 @@ export function usePracticeSession(settings: Ref<Settings>) {
     offset = sequenceOffset.value,
   ): Promise<void> {
     previewRequestId++;
-    if (!midiScore.value) return;
-    await startSequence(midiScore.value, false, offset);
+    const score = mode.value === 'score' ? activeScore.value : null;
+    if (!score) return;
+    await startSequence(score, false, offset);
   }
 
   function seekMidi(value: number): void {
-    const score = midiScore.value;
-    if (mode.value !== 'score' || !score) return;
+    const score = mode.value === 'score' ? activeScore.value : null;
+    if (!score) return;
 
     if (isPreviewing.value) stopMidiPreview(false);
     if (
@@ -1205,6 +1270,7 @@ export function usePracticeSession(settings: Ref<Settings>) {
     lastStartOffset,
     isPreviewing,
     midiScore,
+    midiTranspose,
     midiError,
     midiLoading,
     error,
@@ -1224,6 +1290,7 @@ export function usePracticeSession(settings: Ref<Settings>) {
     refreshDevices,
     changeDevice,
     loadMidiBuffer,
+    setMidiTranspose,
     startNote,
     startRandom,
     startFree,

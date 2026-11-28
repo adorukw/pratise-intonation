@@ -928,6 +928,32 @@ kbd {
   margin-left: 5px;
 }
 
+.midi-transpose {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 9.5px;
+  white-space: nowrap;
+}
+
+.midi-transpose select {
+  max-width: 96px;
+  padding: 4px 7px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  outline: none;
+  background: #fff;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 10px;
+}
+
+.midi-transpose select:focus {
+  border-color: rgba(0, 174, 236, 0.5);
+  box-shadow: 0 0 0 2px rgba(0, 174, 236, 0.08);
+}
+
 .midi-import-btn {
   display: inline-flex;
   align-items: center;

@@ -54,6 +54,7 @@ const MIDI_LIBRARY: MidiLibraryEntry[] = [
   },
 ];
 const MIDI_SELECTION_KEY = 'intonation.midiSong.v1';
+const TRANSPOSE_OPTIONS = Array.from({ length: 49 }, (_, index) => index - 24);
 
 const settings = ref(loadSettings());
 const showSettings = ref(false);
@@ -87,6 +88,7 @@ const {
   lastStartOffset,
   isPreviewing,
   midiScore,
+  midiTranspose,
   midiError,
   midiLoading,
   error,
@@ -117,6 +119,7 @@ const {
   finishSequence,
   setMode,
   loadMidiBuffer,
+  setMidiTranspose,
   cancelSession,
   changeDevice,
   refreshDevices,
@@ -584,6 +587,11 @@ function handleMidiFile(event: Event): void {
 function handleSeek(event: Event): void {
   const value = Number((event.target as HTMLInputElement).value);
   seekMidi(value);
+}
+
+function handleTranspose(event: Event): void {
+  const value = Number((event.target as HTMLSelectElement).value);
+  setMidiTranspose(value);
 }
 
 async function loadLibraryMidi(entry: MidiLibraryEntry): Promise<void> {
@@ -1240,6 +1248,24 @@ onBeforeUnmount(() => {
                     {{ formatDuration(activeDuration) }}
                   </b>
                 </span>
+
+                <label class="midi-transpose">
+                  <span>移调</span>
+                  <select
+                    :value="midiTranspose"
+                    :disabled="!midiReady"
+                    aria-label="MIDI 整体移调"
+                    @change="handleTranspose"
+                  >
+                    <option
+                      v-for="value in TRANSPOSE_OPTIONS"
+                      :key="value"
+                      :value="value"
+                    >
+                      {{ value > 0 ? `+${value}` : value }} 半音
+                    </option>
+                  </select>
+                </label>
 
                 <label class="midi-import-btn">
                   导入 MIDI
