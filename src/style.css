@@ -893,8 +893,39 @@ kbd {
   gap: 7px 10px;
 }
 
-.midi-song-row .seq-summary {
+.midi-song-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 9.5px;
+  white-space: nowrap;
+}
+
+.midi-song-picker select {
+  max-width: 190px;
+  padding: 4px 24px 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  outline: none;
+  background: #fff;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 10.5px;
+}
+
+.midi-song-picker select:focus {
+  border-color: rgba(0, 174, 236, 0.5);
+  box-shadow: 0 0 0 2px rgba(0, 174, 236, 0.08);
+}
+
+.midi-summary {
   margin-right: auto;
+}
+
+.midi-summary b {
+  margin-left: 5px;
 }
 
 .midi-import-btn {

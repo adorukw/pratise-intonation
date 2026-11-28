@@ -182,12 +182,21 @@ function resetSettings(): void {
               <select v-model="settings.referenceMode">
                 <option value="solfege">唱名（do re mi…）</option>
                 <option value="tone">纯音</option>
+                <option value="piano">钢琴（SoundFont）</option>
               </select>
             </label>
             <p class="hint">
               唱名由浏览器实时合成，音高与目标音一致；变化音会借用基础唱名。
-              MIDI 曲谱的示例播放统一使用纯音，避免长曲合成过多唱名。
+              钢琴音色使用 SoundFont，首次播放需要加载。
             </p>
+
+            <label class="field">
+              <span>MIDI 示例音色</span>
+              <select v-model="settings.midiInstrument">
+                <option value="piano">钢琴（SoundFont）</option>
+                <option value="tone">纯音</option>
+              </select>
+            </label>
 
             <label class="field">
               <span>麦克风</span>

@@ -32,11 +32,45 @@ import {
 import { loadSettings, saveSettings } from './domain/settings';
 import { solfegeForMidi } from './domain/solfege';
 import type { PracticeMode, TargetNote } from './domain/types';
-import builtinMidiUrl from './assets/midi/tianlong-babu.mid?url';
+import tianlongMidiUrl from './assets/midi/tianlong-babu.mid?url';
+import shimoMidiUrl from './assets/midi/shimo-gezhe.mid?url';
+
+interface MidiLibraryEntry {
+  id: string;
+  title: string;
+  url: string;
+}
+
+const MIDI_LIBRARY: MidiLibraryEntry[] = [
+  {
+    id: 'tianlong',
+    title: '天龙八部之宿敌',
+    url: tianlongMidiUrl,
+  },
+  {
+    id: 'shimo',
+    title: '世末歌者',
+    url: shimoMidiUrl,
+  },
+];
+const MIDI_SELECTION_KEY = 'intonation.midiSong.v1';
 
 const settings = ref(loadSettings());
 const showSettings = ref(false);
 const showGuide = ref(false);
+const selectedMidiId = ref(
+  (() => {
+    try {
+      const saved = localStorage.getItem(MIDI_SELECTION_KEY);
+      return MIDI_LIBRARY.some((entry) => entry.id === saved)
+        ? saved!
+        : MIDI_LIBRARY[0].id;
+    } catch {
+      return MIDI_LIBRARY[0].id;
+    }
+  })(),
+);
+const localMidi = ref<{ title: string; buffer: ArrayBuffer } | null>(null);
 
 const {
   state,
@@ -515,6 +549,14 @@ function formatDuration(seconds: number): string {
   return `${minutes}:${rest}`;
 }
 
+function saveMidiSelection(id: string): void {
+  try {
+    localStorage.setItem(MIDI_SELECTION_KEY, id);
+  } catch {
+    // 隐私模式下忽略
+  }
+}
+
 function handleMidiFile(event: Event): void {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
@@ -528,7 +570,11 @@ function handleMidiFile(event: Event): void {
       const ok = loadMidiBuffer(buffer, title);
       if (!ok) {
         error.value = midiError.value ?? 'MIDI 解析失败。';
+        return;
       }
+      localMidi.value = { title, buffer };
+      selectedMidiId.value = 'local';
+      saveMidiSelection('local');
     })
     .catch(() => {
       error.value = '读取 MIDI 文件失败。';
@@ -540,18 +586,47 @@ function handleSeek(event: Event): void {
   seekMidi(value);
 }
 
-async function loadBuiltinMidi(): Promise<void> {
+async function loadLibraryMidi(entry: MidiLibraryEntry): Promise<void> {
   try {
-    const response = await fetch(builtinMidiUrl);
+    const response = await fetch(entry.url);
     if (!response.ok) throw new Error('fetch failed');
     const buffer = await response.arrayBuffer();
-    const ok = loadMidiBuffer(buffer, '天龙八部之宿敌');
+    const ok = loadMidiBuffer(buffer, entry.title);
     if (!ok) {
       error.value = midiError.value ?? '内置 MIDI 解析失败。';
+      return;
     }
+    selectedMidiId.value = entry.id;
+    saveMidiSelection(entry.id);
   } catch {
-    error.value = '内置 MIDI 曲谱加载失败。';
+    error.value = `「${entry.title}」MIDI 加载失败。`;
   }
+}
+
+async function handleMidiSelect(): Promise<void> {
+  if (selectedMidiId.value === 'local') {
+    if (!localMidi.value) return;
+    const ok = loadMidiBuffer(
+      localMidi.value.buffer,
+      localMidi.value.title,
+    );
+    if (!ok) {
+      error.value = midiError.value ?? '本地 MIDI 解析失败。';
+    }
+    return;
+  }
+
+  const entry = MIDI_LIBRARY.find(
+    (item) => item.id === selectedMidiId.value,
+  );
+  if (entry) await loadLibraryMidi(entry);
+}
+
+async function loadBuiltinMidi(): Promise<void> {
+  const entry =
+    MIDI_LIBRARY.find((item) => item.id === selectedMidiId.value) ??
+    MIDI_LIBRARY[0];
+  await loadLibraryMidi(entry);
 }
 
 function openGuide(): void {
@@ -1137,10 +1212,30 @@ onBeforeUnmount(() => {
           <template v-else>
             <div class="midi-toolbar">
               <div class="midi-song-row">
-                <span class="seq-summary">
-                  {{ activeScore?.title ?? 'MIDI 曲谱' }}
+                <label class="midi-song-picker">
+                  <span>曲库</span>
+                  <select
+                    v-model="selectedMidiId"
+                    :disabled="isInitializing"
+                    aria-label="选择 MIDI 曲谱"
+                    @change="handleMidiSelect"
+                  >
+                    <option
+                      v-for="entry in MIDI_LIBRARY"
+                      :key="entry.id"
+                      :value="entry.id"
+                    >
+                      {{ entry.title }}
+                    </option>
+                    <option v-if="localMidi" value="local">
+                      本地：{{ localMidi.title }}
+                    </option>
+                  </select>
+                </label>
+
+                <span class="seq-summary midi-summary">
+                  {{ activeScore ? `${activeScore.bpm ?? '—'} BPM` : 'MIDI 曲谱' }}
                   <b v-if="activeScore">
-                    {{ activeScore.bpm ?? '—' }} BPM ·
                     {{ activeScore.notes.length }} 音 ·
                     {{ formatDuration(activeDuration) }}
                   </b>

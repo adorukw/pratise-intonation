@@ -1,10 +1,13 @@
 import { PitchDetector } from 'pitchy';
+import { WorkletSynthesizer } from 'spessasynth_lib';
 import type {
   RawPitchFrame,
   ReferenceMode,
   SequenceTone,
 } from '../domain/types';
 import { playSolfegeVoice } from './SolfegeVoice';
+import soundFontUrl from '../../assets/soundfonts/TimGM6mb.sf2?url';
+import workletProcessorSource from 'spessasynth_lib/dist/spessasynth_processor.min.js?raw';
 
 interface VoiceStopHandle {
   stop: (at?: number) => void;
@@ -113,6 +116,14 @@ export class AudioEngine {
   private referenceGain: GainNode | null = null;
   private solfegeStop: (() => void) | null = null;
   private sequenceStop: (() => void) | null = null;
+  private soundFontSynth: WorkletSynthesizer | null = null;
+  private soundFontGain: GainNode | null = null;
+  private soundFontPromise: Promise<boolean> | null = null;
+  private workletModuleLoaded = false;
+
+  get isPianoReady(): boolean {
+    return Boolean(this.soundFontSynth);
+  }
 
   get isReady(): boolean {
     return Boolean(this.ctx && this.stream && this.analyser);
@@ -142,6 +153,92 @@ export class AudioEngine {
     await this.initOutput();
     await this.openStream(deviceId);
     this.startLoop();
+  }
+
+  /**
+   * 按需加载 SF2 钢琴音色。
+   * 单文件构建中，SoundFont 和 AudioWorklet 处理器都会内联到页面里。
+   */
+  async ensureSoundFont(): Promise<boolean> {
+    if (this.soundFontSynth) return true;
+    if (this.soundFontPromise) return this.soundFontPromise;
+
+    this.soundFontPromise = (async () => {
+      try {
+        await this.initOutput();
+        const ctx = this.ctx;
+        if (!ctx) return false;
+        if (!ctx.audioWorklet) {
+          throw new Error('当前浏览器不支持 AudioWorklet，无法加载钢琴音色');
+        }
+
+        if (!this.workletModuleLoaded) {
+          const blob = new Blob([workletProcessorSource], {
+            type: 'application/javascript',
+          });
+          const url = URL.createObjectURL(blob);
+          try {
+            await ctx.audioWorklet.addModule(url);
+          } finally {
+            URL.revokeObjectURL(url);
+          }
+          this.workletModuleLoaded = true;
+        }
+
+        const response = await fetch(soundFontUrl);
+        if (!response.ok) {
+          throw new Error('SoundFont 加载失败');
+        }
+        const soundFont = await response.arrayBuffer();
+
+        const synth = new WorkletSynthesizer(ctx);
+        const gain = ctx.createGain();
+        gain.gain.value = 0.6;
+        synth.connect(gain);
+        gain.connect(ctx.destination);
+
+        await synth.soundBankManager.addSoundBank(soundFont, 'gm');
+        await synth.isReady;
+        synth.programChange(0, 0);
+        this.soundFontSynth = synth;
+        this.soundFontGain = gain;
+        return true;
+      } catch (error) {
+        console.warn('SoundFont piano unavailable:', error);
+        this.soundFontPromise = null;
+        return false;
+      }
+    })();
+
+    return this.soundFontPromise;
+  }
+
+  private setPianoVolume(volume: number): void {
+    if (!this.soundFontGain || !this.ctx) return;
+    const gain = Math.min(1.2, Math.max(0.02, volume * 2.4));
+    this.soundFontGain.gain.setTargetAtTime(
+      gain,
+      this.ctx.currentTime,
+      0.015,
+    );
+  }
+
+  private playPianoTone(
+    midi: number,
+    when: number,
+    duration: number,
+    velocity: number,
+  ): number {
+    const synth = this.soundFontSynth;
+    if (!synth) return 0;
+    const safeDuration = Math.max(0.05, duration);
+    const midiVelocity = Math.min(
+      127,
+      Math.max(1, Math.round(velocity * 127)),
+    );
+    synth.noteOn(0, midi, midiVelocity, { time: when });
+    synth.noteOff(0, midi, { time: when + safeDuration + 0.02 });
+    return when + safeDuration;
   }
 
   async resume(): Promise<void> {
@@ -183,6 +280,12 @@ export class AudioEngine {
 
     const ctx = this.ctx;
     const startAt = ctx.currentTime + 0.035;
+
+    if (mode === 'piano' && this.soundFontSynth) {
+      this.setPianoVolume(volume);
+      this.sequenceStop = () => this.soundFontSynth?.stopAll(true);
+      return this.playPianoTone(midi, startAt, duration, 0.85);
+    }
 
     if (mode === 'solfege') {
       try {
@@ -247,7 +350,11 @@ export class AudioEngine {
     volume = 0.25,
     mode: ReferenceMode = 'solfege',
   ): Promise<void> {
-    this.playReference(hz, midi, duration, volume, mode);
+    let effectiveMode = mode;
+    if (mode === 'piano' && !(await this.ensureSoundFont())) {
+      effectiveMode = 'tone';
+    }
+    this.playReference(hz, midi, duration, volume, effectiveMode);
     await new Promise<void>((resolve) => {
       window.setTimeout(resolve, duration * 1000 + 220);
     });
@@ -266,6 +373,36 @@ export class AudioEngine {
     const startAt = ctx.currentTime + 0.04;
     const stops: VoiceStopHandle[] = [];
     let endAt = startAt;
+
+    if (mode === 'piano' && this.soundFontSynth) {
+      this.setPianoVolume(volume);
+      this.sequenceStop = () => this.soundFontSynth?.stopAll(true);
+
+      for (const tone of tones) {
+        const noteEnd = tone.start + tone.duration;
+        if (noteEnd <= offset) continue;
+        const playFrom = Math.max(tone.start, offset);
+        const playDuration = noteEnd - playFrom;
+        if (playDuration <= 0.02) continue;
+
+        const when = startAt + (playFrom - offset);
+        const velocity = Math.min(
+          1,
+          Math.max(0.35, 0.35 + (tone.velocity ?? 0.8) * 0.65),
+        );
+        endAt = Math.max(
+          endAt,
+          this.playPianoTone(
+            tone.midi,
+            when,
+            playDuration,
+            velocity,
+          ),
+        );
+      }
+
+      return endAt;
+    }
 
     for (const tone of tones) {
       const noteStart = tone.start;
@@ -316,12 +453,16 @@ export class AudioEngine {
     mode: ReferenceMode = 'solfege',
     offset = 0,
   ): Promise<void> {
+    let effectiveMode = mode;
+    if (mode === 'piano' && !(await this.ensureSoundFont())) {
+      effectiveMode = 'tone';
+    }
     const total = tones.reduce(
       (max, tone) => Math.max(max, tone.start + tone.duration),
       0,
     );
     const remaining = Math.max(0, total - offset);
-    this.playSequence(tones, volume, mode, offset);
+    this.playSequence(tones, volume, effectiveMode, offset);
     await new Promise<void>((resolve) => {
       window.setTimeout(resolve, remaining * 1000 + 260);
     });
@@ -380,6 +521,12 @@ export class AudioEngine {
     this.analyser = null;
     this.mute?.disconnect();
     this.mute = null;
+    this.soundFontSynth?.destroy();
+    this.soundFontSynth = null;
+    this.soundFontGain?.disconnect();
+    this.soundFontGain = null;
+    this.soundFontPromise = null;
+    this.workletModuleLoaded = false;
     if (this.ctx) {
       void this.ctx.close();
       this.ctx = null;

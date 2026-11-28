@@ -53,7 +53,8 @@ export interface ScoreSuccess {
 
 export type ScoreResult = ScoreSuccess | ScoreFailure;
 
-export type ReferenceMode = 'solfege' | 'tone';
+export type ReferenceMode = 'solfege' | 'tone' | 'piano';
+export type MidiInstrument = 'piano' | 'tone';
 
 export type PracticeMode = 'single' | 'scale' | 'score' | 'free';
 export type ScaleType = 'major' | 'minor' | 'pentatonic';
@@ -156,6 +157,7 @@ export interface Settings {
   octaveAgnostic: boolean;
   showSolfege: boolean;
   referenceMode: ReferenceMode;
+  midiInstrument: MidiInstrument;
   practiceMode: PracticeMode;
   scaleRootMidi: number;
   scaleType: ScaleType;

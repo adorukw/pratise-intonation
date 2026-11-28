@@ -5,12 +5,15 @@
 - 四种练习模式：**单音 / 音阶 / MIDI / 自由**
 - 单音：点击虚拟琴键或随机出题，播放目标音的参考音
 - 音阶：选择根音、大调/自然小调/五声音阶、上行/下行/上下行，跟着目标轨迹连续唱
-- MIDI：读取单旋律 MIDI，内置《天龙八部之宿敌》，也支持导入本地 `.mid` / `.midi`
+- MIDI：读取单旋律 MIDI，内置《天龙八部之宿敌》《世末歌者》，也支持导入本地 `.mid` / `.midi`
+- MIDI 曲库：顶部下拉列表切换内置曲目，当前选择会保存在本机
 - MIDI 钢琴卷轴：16 秒滑动窗口、播放头自动跟随、进度条选段
 - MIDI 播放/检测切换：先播放示例音，或从当前进度直接进入跟唱检测
 - 自由：不需要参考音，持续检测任意演唱；实时显示音名、音分、连续音高轨迹、最近音符、在调率、音域和稳定度
 - 音阶/MIDI 模式提供类似 K 歌的钢琴卷轴音高轨迹：蓝色目标音 + 实时演唱曲线
-- 参考音支持「唱名」音色：按目标音高合成 do re mi fa sol la xi，也可切换为纯音
+- 参考音支持「唱名 / 纯音 / 钢琴」三种音色
+- 钢琴音色使用完整 SF2 SoundFont（TimGM6mb）在浏览器内合成，无需后端
+- MIDI 示例音色可单独选择钢琴或纯音
 - 用麦克风实时检测演唱音高，显示当前音名、频率与音分偏差
 - 音准表 + 音高轨迹 + ±容差目标带
 - 唱名提示：do re mi fa sol la xi（固定唱名，C=do），可在设置中关闭
@@ -21,12 +24,12 @@
 - 桌面端尽量单屏显示，不出现页面滚动条；移动端自动堆叠
 - Bilibili 风格蓝白配色、圆角卡片、蓝色主按钮与粉色强调
 - 内置使用指南：工具用法、MIDI 曲谱、评分解读、四周音准路线、声乐基础、七天入门计划、常见问题
-- 设置：A4 基准、容差、单音检测时长、八度策略、唱名显示、参考音音色、音域、输入设备、参考音音量
+- 设置：A4 基准、容差、单音检测时长、八度策略、唱名显示、参考音音色、MIDI 示例音色、音域、输入设备、参考音音量
 - 练习记录保存在本机 `localStorage`，音频不上传
 
 ## 技术栈
 
-Vue 3 + TypeScript + Vite + Web Audio API + pitchy（MPM 音高检测）+ @tonejs/midi（MIDI 解析）+ Canvas 2D。
+Vue 3 + TypeScript + Vite + Web Audio API + pitchy（MPM 音高检测）+ @tonejs/midi（MIDI 解析）+ spessasynth_lib（SF2 合成）+ Canvas 2D。
 
 ## 开发
 
@@ -59,7 +62,12 @@ npm run preview  # 预览生产构建
 
 ### MIDI
 
-进入 MIDI 模式会自动加载内置曲目《天龙八部之宿敌》（96 BPM，341 个音，约 3 分 42 秒）。也可以点击「导入 MIDI」选择本地单旋律 `.mid` / `.midi` 文件。MIDI 只在浏览器里解析，不会上传。
+进入 MIDI 模式会自动加载曲库中的曲目，目前内置：
+
+- 《天龙八部之宿敌》：96 BPM，341 个音，约 3 分 42 秒
+- 《世末歌者》：95 BPM，576 个音，约 4 分 40 秒
+
+用工具栏的「曲库」下拉列表切换曲目，选择会保存在本机。也可以点击「导入 MIDI」选择本地单旋律 `.mid` / `.midi` 文件，导入后会作为「本地」曲目加入列表。MIDI 只在浏览器里解析，不会上传。
 
 - 拖动进度条选择练习起点
 - 点击「播放示例」试听当前片段，播放头会在 16 秒滑动窗口里跟随
@@ -88,6 +96,8 @@ npm run preview  # 预览生产构建
 - `N` 或 `→`：下一题（单音模式）
 - `Esc`：取消监听 / 关闭设置
 
-`npm run build` 会通过 `vite-plugin-singlefile` 生成单文件 `dist/index.html`。
+`npm run build` 会通过 `vite-plugin-singlefile` 生成单文件 `dist/index.html`。当前包含 TimGM6mb SoundFont 和 AudioWorklet 处理器，构建体积约 9.2MB（gzip 约 6.2MB）。
+
+> TimGM6mb SoundFont 的授权为 GPL-2；如果要公开发布，请确认整体许可证是否兼容。
 
 详细设计见 [`docs/intonation-practice-design.md`](docs/intonation-practice-design.md)。

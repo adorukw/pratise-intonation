@@ -199,12 +199,12 @@ function startPractice(): void {
 
               <div class="rule-grid">
                 <div>
-                  <h3>内置示例</h3>
-                  <p>进入 MIDI 模式会自动加载内置曲目，显示 BPM、音符数和总时长。</p>
+                  <h3>曲库与内置示例</h3>
+                  <p>进入 MIDI 模式会自动加载曲库；用「曲库」下拉列表切换内置曲目，当前选择会保存在本机。</p>
                 </div>
                 <div>
                   <h3>导入文件</h3>
-                  <p>点击「导入 MIDI」选择 <code>.mid</code> 或 <code>.midi</code>。文件只在浏览器里解析，不会上传。</p>
+                  <p>点击「导入 MIDI」选择 <code>.mid</code> 或 <code>.midi</code>，导入后会作为「本地」曲目加入曲库。文件只在浏览器里解析，不会上传。</p>
                 </div>
                 <div>
                   <h3>调整进度</h3>
@@ -229,6 +229,14 @@ function startPractice(): void {
                 <p>
                   卷轴只显示当前前后约 16 秒，播放头会自动跟随。先练一小段，熟悉后再拖动进度继续。
                   跟唱时进度条会锁定，结束后可以回到本次起点重练。
+                </p>
+              </div>
+
+              <div class="callout soft">
+                <strong>示例音色</strong>
+                <p>
+                  MIDI 示例默认使用钢琴 SoundFont，可在设置里切换为纯音；单音/音阶的参考音也可以选唱名、纯音或钢琴。
+                  首次播放钢琴会加载一次音色，加载完成后会复用。
                 </p>
               </div>
             </section>

@@ -10,6 +10,7 @@ export const DEFAULT_SETTINGS: Settings = {
   octaveAgnostic: true,
   showSolfege: true,
   referenceMode: 'solfege',
+  midiInstrument: 'piano',
   practiceMode: 'single',
   scaleRootMidi: 60,
   scaleType: 'major',
@@ -69,7 +70,11 @@ export function loadSettings(): Settings {
           ? value.showSolfege
           : DEFAULT_SETTINGS.showSolfege,
       referenceMode:
-        value.referenceMode === 'tone' ? 'tone' : 'solfege',
+        value.referenceMode === 'tone' || value.referenceMode === 'piano'
+          ? value.referenceMode
+          : 'solfege',
+      midiInstrument:
+        value.midiInstrument === 'tone' ? 'tone' : 'piano',
       practiceMode:
         value.practiceMode === 'scale' ||
         value.practiceMode === 'score' ||

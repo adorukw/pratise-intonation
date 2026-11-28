@@ -767,6 +767,16 @@ export function usePracticeSession(settings: Ref<Settings>) {
 
     cancelSession();
     clearPreviewTimer();
+    error.value = null;
+
+    let midiInstrument = settings.value.midiInstrument;
+    if (midiInstrument === 'piano') {
+      const loaded = await e.ensureSoundFont();
+      if (!loaded) {
+        midiInstrument = 'tone';
+        error.value = '钢琴音色加载失败，已临时切换为纯音。';
+      }
+    }
 
     const total = score.duration;
     const startAt = Math.min(
@@ -779,7 +789,6 @@ export function usePracticeSession(settings: Ref<Settings>) {
     runningScore.value = score;
     sequenceResult.value = null;
     result.value = null;
-    error.value = null;
     frames.length = 0;
     currentFrame.value = null;
     sequenceOffset.value = startAt;
@@ -806,11 +815,10 @@ export function usePracticeSession(settings: Ref<Settings>) {
       velocity: item.velocity,
     }));
 
-    // 示例统一用纯音，避免 341 个音都合成唱名。
     e.playSequence(
       tones,
       settings.value.referenceVolume,
-      'tone',
+      midiInstrument,
       startAt,
     );
     previewTimer = window.setInterval(updatePreviewPosition, 80);
