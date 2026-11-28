@@ -120,6 +120,13 @@ export class AudioEngine {
   private soundFontGain: GainNode | null = null;
   private soundFontPromise: Promise<boolean> | null = null;
   private workletModuleLoaded = false;
+  /**
+   * SF2 序列不使用 worklet 的远未来事件队列。
+   * 主线程只把即将发生的 noteOn/noteOff 放进定时器，
+   * 这样停止时可以彻底取消后续音符，避免旧曲继续播放。
+   */
+  private pianoTimers = new Set<number>();
+  private pianoToken = 0;
 
   get isPianoReady(): boolean {
     return Boolean(this.soundFontSynth);
@@ -213,6 +220,13 @@ export class AudioEngine {
     return this.soundFontPromise;
   }
 
+  private clearPianoTimers(): void {
+    for (const timer of this.pianoTimers) {
+      window.clearTimeout(timer);
+    }
+    this.pianoTimers.clear();
+  }
+
   private setPianoVolume(volume: number): void {
     if (!this.soundFontGain || !this.ctx) return;
     const gain = Math.min(1.2, Math.max(0.02, volume * 2.4));
@@ -230,14 +244,27 @@ export class AudioEngine {
     velocity: number,
   ): number {
     const synth = this.soundFontSynth;
-    if (!synth) return 0;
+    if (!synth || !this.ctx) return 0;
     const safeDuration = Math.max(0.05, duration);
     const midiVelocity = Math.min(
       127,
       Math.max(1, Math.round(velocity * 127)),
     );
-    synth.noteOn(0, midi, midiVelocity, { time: when });
-    synth.noteOff(0, midi, { time: when + safeDuration + 0.02 });
+    const delay = Math.max(0, (when - this.ctx.currentTime) * 1000);
+    const token = this.pianoToken;
+
+    const startTimer = window.setTimeout(() => {
+      this.pianoTimers.delete(startTimer);
+      if (token !== this.pianoToken) return;
+      synth.noteOn(0, midi, midiVelocity);
+      const offTimer = window.setTimeout(() => {
+        this.pianoTimers.delete(offTimer);
+        if (token === this.pianoToken) synth.noteOff(0, midi);
+      }, safeDuration * 1000);
+      this.pianoTimers.add(offTimer);
+    }, delay);
+    this.pianoTimers.add(startTimer);
+
     return when + safeDuration;
   }
 
@@ -283,7 +310,10 @@ export class AudioEngine {
 
     if (mode === 'piano' && this.soundFontSynth) {
       this.setPianoVolume(volume);
-      this.sequenceStop = () => this.soundFontSynth?.stopAll(true);
+      this.sequenceStop = () => {
+        this.clearPianoTimers();
+        this.soundFontSynth?.stopAll(true);
+      };
       return this.playPianoTone(midi, startAt, duration, 0.85);
     }
 
@@ -375,8 +405,19 @@ export class AudioEngine {
     let endAt = startAt;
 
     if (mode === 'piano' && this.soundFontSynth) {
+      const synth = this.soundFontSynth;
+      let active = true;
       this.setPianoVolume(volume);
-      this.sequenceStop = () => this.soundFontSynth?.stopAll(true);
+      this.clearPianoTimers();
+
+      // 不要把整首曲子的 noteOn 全部塞进 worklet 事件队列：
+      // stopAll 只能停当前发声，无法清掉远未来的 noteOn，会造成旧曲继续播放。
+      // 因此这里用主线程定时器逐个触发，停止时可以全部取消。
+      this.sequenceStop = () => {
+        active = false;
+        this.clearPianoTimers();
+        synth.stopAll(true);
+      };
 
       for (const tone of tones) {
         const noteEnd = tone.start + tone.duration;
@@ -390,15 +431,24 @@ export class AudioEngine {
           1,
           Math.max(0.35, 0.35 + (tone.velocity ?? 0.8) * 0.65),
         );
-        endAt = Math.max(
-          endAt,
-          this.playPianoTone(
-            tone.midi,
-            when,
-            playDuration,
-            velocity,
-          ),
+        const midiVelocity = Math.min(
+          127,
+          Math.max(1, Math.round(velocity * 127)),
         );
+        const delay = Math.max(0, (when - ctx.currentTime) * 1000);
+
+        const startTimer = window.setTimeout(() => {
+          this.pianoTimers.delete(startTimer);
+          if (!active) return;
+          synth.noteOn(0, tone.midi, midiVelocity);
+          const offTimer = window.setTimeout(() => {
+            this.pianoTimers.delete(offTimer);
+            if (active) synth.noteOff(0, tone.midi);
+          }, Math.max(40, playDuration * 1000));
+          this.pianoTimers.add(offTimer);
+        }, delay);
+        this.pianoTimers.add(startTimer);
+        endAt = Math.max(endAt, when + playDuration);
       }
 
       return endAt;
@@ -473,6 +523,8 @@ export class AudioEngine {
       this.sequenceStop();
       this.sequenceStop = null;
     }
+    this.pianoToken++;
+    this.clearPianoTimers();
 
     if (this.solfegeStop) {
       this.solfegeStop();
@@ -509,6 +561,7 @@ export class AudioEngine {
 
   dispose(): void {
     this.stopReference();
+    this.clearPianoTimers();
     cancelAnimationFrame(this.raf);
     this.raf = 0;
     this.stream?.getTracks().forEach((track) => track.stop());

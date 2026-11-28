@@ -117,6 +117,7 @@ export function usePracticeSession(settings: Ref<Settings>) {
   let previewTimer = 0;
   let previewStartedAt = 0;
   let previewStartOffset = 0;
+  let previewRequestId = 0;
 
   const scaleScore = computed(() =>
     makeScaleScore(
@@ -728,6 +729,7 @@ export function usePracticeSession(settings: Ref<Settings>) {
   }
 
   function stopMidiPreview(keepPosition = true): void {
+    previewRequestId++;
     if (!isPreviewing.value) return;
 
     const total = runningScore.value?.duration ?? 0;
@@ -760,23 +762,27 @@ export function usePracticeSession(settings: Ref<Settings>) {
     if (mode.value !== 'score' || !score) return;
 
     const ready = await ensureAudioOutput();
-    if (!ready) return;
+    if (!ready || mode.value !== 'score') return;
 
     const e = engine.value;
     if (!e) return;
 
     cancelSession();
+    const requestId = ++previewRequestId;
     clearPreviewTimer();
     error.value = null;
 
     let midiInstrument = settings.value.midiInstrument;
     if (midiInstrument === 'piano') {
       const loaded = await e.ensureSoundFont();
+      if (requestId !== previewRequestId || mode.value !== 'score') return;
       if (!loaded) {
         midiInstrument = 'tone';
         error.value = '钢琴音色加载失败，已临时切换为纯音。';
       }
     }
+
+    if (requestId !== previewRequestId || mode.value !== 'score') return;
 
     const total = score.duration;
     const startAt = Math.min(
@@ -827,6 +833,7 @@ export function usePracticeSession(settings: Ref<Settings>) {
   async function startMidiPractice(
     offset = sequenceOffset.value,
   ): Promise<void> {
+    previewRequestId++;
     if (!midiScore.value) return;
     await startSequence(midiScore.value, false, offset);
   }
@@ -1120,6 +1127,7 @@ export function usePracticeSession(settings: Ref<Settings>) {
 
   function cancelSession(): void {
     sessionToken++;
+    previewRequestId++;
     clearPreviewTimer();
     isPreviewing.value = false;
     engine.value?.stopReference();
