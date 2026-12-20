@@ -1049,31 +1049,6 @@ kbd {
   line-height: 1.4;
 }
 
-.seq-field {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--muted);
-  font-size: 9.5px;
-  white-space: nowrap;
-}
-
-.seq-field select {
-  max-width: 110px;
-  padding: 4px 7px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  outline: none;
-  background: #fff;
-  color: var(--text-secondary);
-  font: inherit;
-  font-size: 10px;
-}
-
-.seq-field select:focus {
-  border-color: rgba(0, 174, 236, 0.5);
-}
-
 .seq-summary {
   color: var(--text-secondary);
   font-size: 10.5px;
@@ -1586,6 +1561,7 @@ kbd {
 
   .sidebar {
     display: flex;
+    align-items: stretch;
   }
 
   .welcome-card,
@@ -1634,4 +1610,36 @@ kbd {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* 小屏先展示跟唱轨迹，操作按钮紧邻音阶设置。 */
+@media (max-width: 1023px) {
+  .scale-panel .stage { order: 1; }
+  .scale-panel .stage-track { order: -1; }
+  .scale-panel .control-bar { margin-bottom: 10px; }
+  .scale-panel .panel-head { flex-direction: row; }
+  .scale-panel .target-actions { width: auto; flex-shrink: 0; }
+  .scale-panel .target-line { flex-direction: row; align-items: center; }
+}
+
+.breath-switch {
+  display: flex;
+  gap: 20px;
+  margin: 12px 6px -4px;
+}
+
+.breath-switch button {
+  cursor: pointer;
+  padding: 4px 0 6px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  background: none;
+  border: 0;
+  border-bottom: 3px solid transparent;
+}
+
+.breath-switch [aria-pressed=true] {
+  font-weight: 600;
+  color: #007ca6;
+  border-color: var(--teal);
 }

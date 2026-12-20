@@ -56,8 +56,9 @@ export type ScoreResult = ScoreSuccess | ScoreFailure;
 export type ReferenceMode = 'solfege' | 'tone' | 'piano';
 export type MidiInstrument = 'piano' | 'tone';
 
-export type PracticeMode = 'single' | 'scale' | 'score' | 'free';
-export type ScaleType = 'major' | 'minor' | 'pentatonic';
+export type PracticeMode = 'single' | 'scale' | 'score' | 'free' | 'breath';
+export type ScaleType = 'major' | 'minor' | 'harmonicMinor' | 'pentatonic';
+export type ScalePattern = 'three' | 'five' | 'triad' | 'skips' | 'octave' | 'full';
 export type ScaleDirection = 'up' | 'down' | 'updown';
 
 export interface ScoreNote {
@@ -161,6 +162,8 @@ export interface Settings {
   practiceMode: PracticeMode;
   scaleRootMidi: number;
   scaleType: ScaleType;
+  scalePattern: ScalePattern;
+  scaleBpm: number;
   scaleDirection: ScaleDirection;
   lowMidi: number;
   highMidi: number;

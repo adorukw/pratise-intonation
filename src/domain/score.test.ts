@@ -56,3 +56,28 @@ describe('score timing', () => {
     expect(totalDuration(notes)).toBe(3);
   });
 });
+
+describe('vocal exercises', () => {
+  it('turns at the top without duplicating the peak', () => {
+    const score = makeScaleScore(55, 'major', 'updown', 60 / 90, 'three');
+    expect(score.notes.map(n => n.midi)).toEqual([55, 57, 59, 57, 55]);
+    expect(score.notes[3].start).toBeCloseTo(2);
+    expect(score.duration).toBeCloseTo(4 * 60 / 90 + 1.2);
+  });
+
+  it('keeps the fifth in minor and pentatonic arpeggios', () => {
+    expect(makeScaleScore(60, 'minor', 'down', 1, 'octave').notes.map(n => n.midi))
+      .toEqual([72, 67, 63, 60]);
+    expect(makeScaleScore(60, 'pentatonic', 'up', 1, 'triad').notes.map(n => n.midi))
+      .toEqual([60, 64, 67]);
+  });
+
+  it('uses the selected scale for five-note and skip patterns', () => {
+    expect(makeScaleScore(60, 'pentatonic', 'up', 1, 'five').notes.map(n => n.midi))
+      .toEqual([60, 62, 64, 67, 69]);
+    expect(makeScaleScore(60, 'minor', 'up', 1, 'skips').notes.map(n => n.midi))
+      .toEqual([60, 63, 62, 65, 63, 67]);
+    expect(makeScaleScore(60, 'harmonicMinor', 'up').notes.map(n => n.midi))
+      .toEqual([60, 62, 63, 65, 67, 68, 71, 72]);
+  });
+});

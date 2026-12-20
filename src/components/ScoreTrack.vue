@@ -290,7 +290,7 @@ function draw(): void {
   }
 
   // 提示文字
-  if (!hasStart || (props.state === 'armed' && !previous)) {
+  if ((!hasStart || (props.state === 'armed' && !previous)) && (props.midiMode || props.state === 'armed')) {
     ctx.fillStyle = COLORS.muted;
     ctx.font =
       '11px Inter, "PingFang SC", "Microsoft YaHei", ui-sans-serif, sans-serif';

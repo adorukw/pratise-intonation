@@ -6,6 +6,9 @@ import {
   ref,
   watch,
 } from 'vue';
+import PianoCoach from './components/PianoCoach.vue';
+import BreathPractice from './components/BreathPractice.vue';
+import ScaleControls from './components/ScaleControls.vue';
 import GuidePage from './components/GuidePage.vue';
 import HistoryCard from './components/HistoryCard.vue';
 import PianoKeyboard from './components/PianoKeyboard.vue';
@@ -22,13 +25,6 @@ import {
   midiToName,
   midiToTarget,
 } from './domain/notes';
-import {
-  DIRECTION_LABELS,
-  SCALE_DIRECTION_OPTIONS,
-  SCALE_LABELS,
-  SCALE_ROOT_OPTIONS,
-  SCALE_TYPE_OPTIONS,
-} from './domain/score';
 import { loadSettings, saveSettings } from './domain/settings';
 import { solfegeForMidi } from './domain/solfege';
 import type { PracticeMode, TargetNote } from './domain/types';
@@ -108,8 +104,8 @@ const {
   startRandom,
   startFree,
   startActiveSequence,
-  startMidiPreview,
-  stopMidiPreview,
+  startPreview,
+  stopPreview,
   startMidiPractice,
   seekMidi,
   replayReference,
@@ -132,8 +128,12 @@ const modeOptions: { value: PracticeMode; label: string }[] = [
   { value: 'scale', label: '音阶' },
   { value: 'score', label: 'MIDI' },
   { value: 'free', label: '自由' },
+  { value: 'breath', label: '气息' },
 ];
 
+const breathing = ref(false);
+const pianoCoach = ref(true);
+const isBreath = computed(() => mode.value === 'breath');
 const isFree = computed(() => mode.value === 'free');
 const isMidi = computed(() => mode.value === 'score');
 const isSequence = computed(
@@ -341,7 +341,7 @@ const primaryLabel = computed(() => {
   if (isSequence.value) {
     switch (state.value) {
       case 'playing':
-        return '停止';
+        return isPreviewing.value ? '停止试听' : '停止';
       case 'armed':
         return '取消等待';
       case 'listening':
@@ -656,12 +656,16 @@ function handleClearHistory(): void {
 
 function onKeydown(event: KeyboardEvent): void {
   if (showGuide.value) {
-    if (event.code === 'Escape') showGuide.value = false;
+    if (event.code === 'Escape') {
+      event.preventDefault();
+      showGuide.value = false;
+    }
     return;
   }
 
   if (event.code === 'Escape') {
     if (showSettings.value) {
+      event.preventDefault();
       showSettings.value = false;
     } else if (showStopButton.value) {
       cancelSession();
@@ -669,7 +673,7 @@ function onKeydown(event: KeyboardEvent): void {
     return;
   }
 
-  if (showSettings.value || event.repeat) return;
+  if (isBreath.value || showSettings.value || event.repeat) return;
 
   const element = event.target as HTMLElement | null;
   const tag = element?.tagName?.toLowerCase();
@@ -708,7 +712,7 @@ let wakeLock: WakeLockSentinel | null = null;
 
 async function syncWakeLock(): Promise<void> {
   const shouldHold =
-    state.value === 'armed' || state.value === 'listening';
+    breathing.value || state.value === 'armed' || state.value === 'listening';
 
   if (shouldHold && !wakeLock) {
     const navigatorWithWakeLock = navigator as Navigator & {
@@ -728,7 +732,7 @@ async function syncWakeLock(): Promise<void> {
   }
 }
 
-watch(state, () => {
+watch([state, breathing], () => {
   void syncWakeLock();
 });
 
@@ -798,11 +802,12 @@ onBeforeUnmount(() => {
       </nav>
 
       <div class="top-actions">
-        <span class="status-pill" :class="statusTone">
+        <span v-if="isBreath" class="status-pill online"><i class="status-dot"></i>无需麦克风</span>
+        <span v-else class="status-pill" :class="statusTone">
           <i class="status-dot"></i>
           {{ statusLabel }}
         </span>
-        <span class="headphone-pill">🎧 戴耳机</span>
+        <span v-if="!isBreath" class="headphone-pill">🎧 戴耳机</span>
         <button
           type="button"
           class="btn btn-ghost guide-btn"
@@ -848,8 +853,25 @@ onBeforeUnmount(() => {
       </div>
     </header>
 
-    <main class="layout">
-      <section class="practice-panel panel">
+    <nav v-if="isBreath" class="breath-switch" aria-label="气息练习类型">
+      <button type="button" :aria-pressed="pianoCoach" @click="pianoCoach = true">钢琴带练</button>
+      <button type="button" :aria-pressed="!pianoCoach" @click="pianoCoach = false">基础呼吸</button>
+    </nav>
+    <PianoCoach
+      v-if="isBreath && pianoCoach"
+      :covered="showGuide || showSettings"
+      :volume="settings.referenceVolume"
+      :a4="settings.a4"
+      @running="breathing = $event"
+    />
+    <BreathPractice
+      v-else-if="isBreath"
+      :covered="showGuide || showSettings"
+      @running="breathing = $event"
+      @scales="setMode('scale')"
+    />
+    <main v-else class="layout">
+      <section class="practice-panel panel" :class="{ 'scale-panel': mode === 'scale' }">
         <div class="panel-head">
           <div class="target-block">
             <span class="eyebrow">{{ targetEyebrow }}</span>
@@ -919,11 +941,10 @@ onBeforeUnmount(() => {
                 v-if="activeScore"
                 type="button"
                 class="btn btn-ghost"
-                :disabled="isInitializing"
-                @click="replayReference"
+                :disabled="isInitializing || (isSequenceRunning && !isPreviewing)"
+                @click="isPreviewing ? stopPreview(false) : startPreview()"
               >
-                重听参考
-                <kbd>R</kbd>
+                {{ isPreviewing ? '停止试听' : '试听音阶' }}
               </button>
             </template>
           </div>
@@ -935,6 +956,12 @@ onBeforeUnmount(() => {
             ×
           </button>
         </div>
+
+        <ScaleControls
+          v-if="mode === 'scale'"
+          v-model="settings"
+          :disabled="isSequenceRunning || isInitializing"
+        />
 
         <div class="stage">
           <div class="stage-gauge">
@@ -1061,19 +1088,19 @@ onBeforeUnmount(() => {
                 </span>
               </div>
               <div
-                v-else-if="state === 'armed' || state === 'listening'"
+                v-else-if="state === 'armed' || state === 'listening' || (isSequence && state === 'playing')"
                 class="listen-timer"
                 :class="{ waiting: state === 'armed' }"
               >
                 <span class="listen-label">
-                  {{ state === 'listening' ? '检测中' : '等待发声' }}
+                  {{ state === 'listening' ? '检测中' : state === 'playing' ? '听参考音' : '等待发声' }}
                 </span>
                 <div class="listen-track" aria-hidden="true">
                   <i :style="{ width: `${timerPercent}%` }"></i>
                 </div>
                 <span class="listen-time">
                   {{
-                    state === 'listening'
+                    state === 'listening' || state === 'playing'
                       ? isSequence
                         ? `${listeningElapsed.toFixed(1)} / ${activeDuration.toFixed(1)}s`
                         : `${listeningElapsed.toFixed(1)} / ${settings.evaluationSeconds.toFixed(1)}s`
@@ -1158,66 +1185,7 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <div v-else class="sequence-toolbar">
-          <template v-if="mode === 'scale'">
-            <label class="seq-field">
-              <span>根音</span>
-              <select
-                v-model.number="settings.scaleRootMidi"
-                :disabled="isSequenceRunning"
-              >
-                <option
-                  v-for="option in SCALE_ROOT_OPTIONS"
-                  :key="option.midi"
-                  :value="option.midi"
-                >
-                  {{ option.name }}
-                </option>
-              </select>
-            </label>
-
-            <label class="seq-field">
-              <span>音阶</span>
-              <select
-                v-model="settings.scaleType"
-                :disabled="isSequenceRunning"
-              >
-                <option
-                  v-for="type in SCALE_TYPE_OPTIONS"
-                  :key="type"
-                  :value="type"
-                >
-                  {{ SCALE_LABELS[type] }}
-                </option>
-              </select>
-            </label>
-
-            <label class="seq-field">
-              <span>方向</span>
-              <select
-                v-model="settings.scaleDirection"
-                :disabled="isSequenceRunning"
-              >
-                <option
-                  v-for="direction in SCALE_DIRECTION_OPTIONS"
-                  :key="direction"
-                  :value="direction"
-                >
-                  {{ DIRECTION_LABELS[direction] }}
-                </option>
-              </select>
-            </label>
-
-            <span class="seq-summary">
-              {{ activeScore?.title ?? '音阶' }}
-              <b>
-                {{ activeScore?.notes.length ?? 0 }} 音 ·
-                {{ activeDuration.toFixed(1) }}s
-              </b>
-            </span>
-          </template>
-
-          <template v-else>
+        <div v-else-if="isMidi" class="sequence-toolbar">
             <div class="midi-toolbar">
               <div class="midi-song-row">
                 <label class="midi-song-picker">
@@ -1282,8 +1250,8 @@ onBeforeUnmount(() => {
                   :disabled="!midiReady || isInitializing"
                   @click="
                     isPreviewing
-                      ? stopMidiPreview(true)
-                      : startMidiPreview(
+                      ? stopPreview(true)
+                      : startPreview(
                           state === 'listening'
                             ? listeningElapsed
                             : sequenceOffset,
@@ -1322,7 +1290,6 @@ onBeforeUnmount(() => {
                 拖动进度选择起点；先听示例，或直接开始跟唱。
               </div>
             </div>
-          </template>
         </div>
 
         <div class="control-bar">
@@ -1370,7 +1337,19 @@ onBeforeUnmount(() => {
       </section>
 
       <aside class="sidebar">
-        <div v-if="!micReady && !isPreviewing" class="welcome-card panel">
+        <div v-if="mode === 'scale' && (state === 'idle' || isPreviewing)" class="welcome-card panel">
+          <span class="eyebrow">音阶入门</span>
+          <h2>先找舒服的音高</h2>
+          <p>从「三音热身」和「上下行」开始。可以只唱「呜」，不用记住音名。</p>
+          <ol class="welcome-steps">
+            <li><b>1</b><span>点「试听音阶」，先听一遍。</span></li>
+            <li><b>2</b><span>太高按 −，太低按 +，每次调整半音。</span></li>
+            <li><b>3</b><span>戴上耳机，点「开始唱音阶」。等示范结束，看到「等待发声」再唱。</span></li>
+          </ol>
+          <p>跟不上时把速度调到 60 BPM。换音顺畅后，再试「五音连唱」或「三和弦」。</p>
+          <p class="privacy-note">试听不需要麦克风，跟唱时才检测音高。</p>
+        </div>
+        <div v-else-if="!micReady && !isPreviewing" class="welcome-card panel">
           <span class="welcome-icon" aria-hidden="true">🎧</span>
           <span class="eyebrow">开始之前</span>
           <h2>
@@ -1422,9 +1401,7 @@ onBeforeUnmount(() => {
                     ? midiLoading
                       ? '正在加载 MIDI…'
                       : '开始跟唱'
-                    : mode === 'scale'
-                      ? '开始唱音阶'
-                      : '开始练习'
+                    : '开始练习'
             }}
           </button>
           <button type="button" class="guide-link" @click="openGuide">

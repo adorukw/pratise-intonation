@@ -54,6 +54,8 @@ function resetSettings(): void {
     practiceMode: current.practiceMode,
     scaleRootMidi: current.scaleRootMidi,
     scaleType: current.scaleType,
+    scalePattern: current.scalePattern,
+    scaleBpm: current.scaleBpm,
     scaleDirection: current.scaleDirection,
   };
 }

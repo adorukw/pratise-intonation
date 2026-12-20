@@ -40,6 +40,10 @@ function scheduleTone(
 
   return {
     stop: (at = ctx.currentTime) => {
+      if (at < startAt) {
+        oscillator.stop(at);
+        return;
+      }
       const stopAt = Math.max(at, startAt + 0.005);
       try {
         gain.gain.cancelScheduledValues(stopAt);
@@ -115,6 +119,7 @@ export class AudioEngine {
   private referenceOscillator: OscillatorNode | null = null;
   private referenceGain: GainNode | null = null;
   private solfegeStop: (() => void) | null = null;
+  private sequenceStart = 0;
   private sequenceStop: (() => void) | null = null;
   private soundFontSynth: WorkletSynthesizer | null = null;
   private soundFontGain: GainNode | null = null;
@@ -134,6 +139,10 @@ export class AudioEngine {
 
   get isReady(): boolean {
     return Boolean(this.ctx && this.stream && this.analyser);
+  }
+
+  get sequenceStartTime(): number {
+    return this.sequenceStart;
   }
 
   get currentTime(): number {
@@ -198,6 +207,7 @@ export class AudioEngine {
         }
         const soundFont = await response.arrayBuffer();
 
+        if (ctx !== this.ctx) return false;
         const synth = new WorkletSynthesizer(ctx);
         const gain = ctx.createGain();
         gain.gain.value = 0.6;
@@ -206,6 +216,11 @@ export class AudioEngine {
 
         await synth.soundBankManager.addSoundBank(soundFont, 'gm');
         await synth.isReady;
+        if (ctx !== this.ctx) {
+          synth.destroy();
+          gain.disconnect();
+          return false;
+        }
         synth.programChange(0, 0);
         this.soundFontSynth = synth;
         this.soundFontGain = gain;
@@ -401,6 +416,7 @@ export class AudioEngine {
     this.stopReference();
     const ctx = this.ctx;
     const startAt = ctx.currentTime + 0.04;
+    this.sequenceStart = startAt;
     const stops: VoiceStopHandle[] = [];
     let endAt = startAt;
 
@@ -497,27 +513,6 @@ export class AudioEngine {
     return endAt;
   }
 
-  async playSequenceAndWait(
-    tones: SequenceTone[],
-    volume = 0.25,
-    mode: ReferenceMode = 'solfege',
-    offset = 0,
-  ): Promise<void> {
-    let effectiveMode = mode;
-    if (mode === 'piano' && !(await this.ensureSoundFont())) {
-      effectiveMode = 'tone';
-    }
-    const total = tones.reduce(
-      (max, tone) => Math.max(max, tone.start + tone.duration),
-      0,
-    );
-    const remaining = Math.max(0, total - offset);
-    this.playSequence(tones, volume, effectiveMode, offset);
-    await new Promise<void>((resolve) => {
-      window.setTimeout(resolve, remaining * 1000 + 260);
-    });
-  }
-
   stopReference(): void {
     if (this.sequenceStop) {
       this.sequenceStop();
@@ -610,6 +605,11 @@ export class AudioEngine {
       throw new Error(describeMediaError(error));
     }
 
+    // 等待权限时用户可能已经切换到无需麦克风的气息页。
+    if (!this.ctx) {
+      stream.getTracks().forEach(track => track.stop());
+      throw new Error('已取消麦克风请求');
+    }
     this.stream?.getTracks().forEach((track) => track.stop());
     this.stream = stream;
 

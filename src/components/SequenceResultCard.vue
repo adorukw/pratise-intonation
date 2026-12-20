@@ -38,6 +38,25 @@ const feedback = computed(() => {
     return `有 ${missed} 个音没有唱到。先听一遍参考，再跟着轨迹完整唱一次。`;
   }
 
+  if (props.mode === 'scale') {
+    const notes = result.noteResults;
+    const hardest = notes.reduce((worst, item) =>
+      item.result.valid && worst.result.valid && item.result.meanAbs > worst.result.meanAbs
+        ? item : worst,
+    );
+    const detail = hardest.result;
+    if (detail.valid && detail.meanAbs > detail.toleranceCents) {
+      const position = notes.indexOf(hardest) + 1;
+      const direction = Math.abs(detail.medianError) <= detail.toleranceCents
+        ? '音高有波动'
+        : detail.medianError > 0 ? '偏高' : '偏低';
+      const advice = position === 1
+        ? '先听清起音，用「嗯」轻轻哼准，再接后面的音。'
+        : `下次重点听 ${notes[position - 2].note.name} 到 ${hardest.note.name}，用「呜」慢慢连起来。`;
+      return `第 ${position} 个音 ${hardest.note.name} ${direction}。${advice}`;
+    }
+  }
+
   if (result.score >= 90) {
     return '整段音高都很稳定，继续挑战更难的音阶或曲谱吧。';
   }

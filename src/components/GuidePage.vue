@@ -79,7 +79,7 @@ function startPractice(): void {
           <aside class="guide-toc">
             <strong>目录</strong>
             <a href="#guide-quick">01 快速开始</a>
-            <a href="#guide-modes">02 四种练习模式</a>
+            <a href="#guide-modes">02 五种练习模式</a>
             <a href="#guide-score">03 MIDI 曲谱</a>
             <a href="#guide-metrics">04 怎么看评分</a>
             <a href="#guide-route">05 四周音准路线</a>
@@ -95,7 +95,7 @@ function startPractice(): void {
                 <span class="section-no">01</span>
                 <div>
                   <h2>快速开始</h2>
-                  <p>第一次打开，按这四步走。</p>
+                  <p>练音准可按这四步走。想先放松一下，可直接进「气息」，不用开麦克风。</p>
                 </div>
               </header>
 
@@ -137,7 +137,7 @@ function startPractice(): void {
               <header class="section-head">
                 <span class="section-no">02</span>
                 <div>
-                  <h2>四种练习模式</h2>
+                  <h2>五种练习模式</h2>
                   <p>顶部可以随时切换，切换会取消当前这一遍。</p>
                 </div>
               </header>
@@ -156,7 +156,12 @@ function startPractice(): void {
                 <div class="mode-row">
                   <span><b>音阶</b></span>
                   <span>连续音高、换音、音阶上下行</span>
-                  <span>选根音、音阶类型和方向，先听完整段，再从第一个音跟唱。</span>
+                  <span>选音型，先试听并调整高低，再点「开始唱音阶」，听完示范再唱。</span>
+                </div>
+                <div class="mode-row">
+                  <span><b>气息</b></span>
+                  <span>钢琴带练、按拍换气、基础呼吸</span>
+                  <span>先试听「三音开口」，再点「开始跟唱」。数完预备拍唱亮起的字，在粉色格换气。选「基础呼吸」可单独练呼吸。</span>
                 </div>
                 <div class="mode-row">
                   <span><b>MIDI</b></span>
@@ -172,16 +177,24 @@ function startPractice(): void {
 
               <div class="two-col">
                 <div class="note-card">
+                  <h3>怎么看钢琴带练的谱子</h3>
+                  <p>每格上方是音级，中间是要唱的字，下方是拍数。1 = C4 时，1、2、3 对应 C4、D4、E4。听低音数拍，跟着较高的旋律唱。</p>
+                </div>
+                <div class="note-card">
+                  <h3>怎么练老师教的字</h3>
+                  <p>在「练声字」填「咪妈」或「mi ma」，每句会从第一个字循环。需要换调时，选择 3 轮或 5 轮，再选每轮升半音或降半音。</p>
+                </div>
+                <div class="note-card">
                   <h3>音阶模式怎么选</h3>
                   <p>
-                    刚开始选 <b>C4、大调、上行</b>，每个音 0.8 秒，先把 do re mi fa sol la xi do 唱顺。
-                    稳定后再选“上下行”，或者换自然小调、五声音阶。
+                    试试<b>三音热身、大调、上下行</b>。以 C4 为根音，就像唱 do re mi re do。也可以全程唱「呜」。
+                    按 − 或 + 把整段调到舒服的音高。速度越小，换音越慢。每个音占一拍，最后一个音会留长一点。
                   </p>
                 </div>
                 <div class="note-card">
                   <h3>MIDI 模式怎么用</h3>
                   <p>
-                    内置了一首示例曲。也可以导入自己的<strong>单旋律 MIDI</strong>。
+                    内置了两首示例曲。也可以导入自己的<strong>单旋律 MIDI</strong>。
                     拖动进度条选择起点，先点「播放示例」听旋律，再点「开始跟唱」进入检测。
                   </p>
                 </div>
@@ -258,7 +271,7 @@ function startPractice(): void {
                 <div><b>音分（¢）</b><span>100 音分 = 1 个半音。+ 表示偏高，− 表示偏低。</span></div>
                 <div><b>平均偏差</b><span>整体离目标有多远。比单看某一帧更有参考价值。</span></div>
                 <div><b>命中率</b><span>有多少时间落在容差范围内。容差越严格，越难保持。</span></div>
-                <div><b>稳定度</b><span>长音是否晃动。颤音和气息不稳都会让它变大。</span></div>
+                <div><b>稳定度</b><span>长音是否晃动。它描述音高变化，不能单独判断气息。</span></div>
                 <div><b>八度</b><span>音名对但八度不对时，界面会单独提示。</span></div>
                 <div><b>逐音结果</b><span>音阶/MIDI 片段里每个音的颜色，快速找到是哪几个音拖后腿。</span></div>
               </div>
@@ -343,7 +356,7 @@ function startPractice(): void {
                 </div>
                 <div class="vocal-card">
                   <h3>呼吸与支撑</h3>
-                  <p>吸气时肋骨向两侧和后方扩张，肩膀不要抬。呼气时保持肋骨不完全塌陷，用均匀的气流托住声音。可以先用“嘶——”练 8 秒稳定呼气。</p>
+                  <p>进入「气息 → 基础呼吸」，先放松肩颈，自然呼吸一轮。再试轻轻发「嘘」声，听听声音有没有忽大忽小。最后用舒服的音高哼「嗯」。计时仅供参考，随时可以换气。头晕或不适就停下来，自然呼吸。</p>
                 </div>
                 <div class="vocal-card">
                   <h3>起音</h3>
@@ -409,7 +422,7 @@ function startPractice(): void {
                 </details>
                 <details>
                   <summary>总是偏高或偏低</summary>
-                  <p>先看是“整体偏移”还是“上下飘”。整体偏移通常和参考音、耳机音量、发声习惯有关；上下飘更多是气息和支撑不稳。一次只改一个因素。</p>
+                  <p>先看是“整体偏移”还是“上下飘”。整体偏移时先重听参考音。上下飘时可以缩短练习，先试一个轻松的长音。一次只改一个因素。</p>
                 </details>
                 <details>
                   <summary>检测到的音名差一个八度</summary>

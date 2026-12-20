@@ -1,4 +1,5 @@
 import { clamp, midiToName } from './notes';
+import { PATTERN_OPTIONS, SCALE_TYPE_OPTIONS, TEMPO_OPTIONS } from './score';
 import type { Settings } from './types';
 
 const SETTINGS_KEY = 'intonation.settings.v1';
@@ -14,7 +15,9 @@ export const DEFAULT_SETTINGS: Settings = {
   practiceMode: 'single',
   scaleRootMidi: 60,
   scaleType: 'major',
-  scaleDirection: 'up',
+  scaleDirection: 'updown',
+  scalePattern: 'three',
+  scaleBpm: 75,
   lowMidi: 48, // C3
   highMidi: 84, // C6
   inputDeviceId: '',
@@ -78,18 +81,20 @@ export function loadSettings(): Settings {
       practiceMode:
         value.practiceMode === 'scale' ||
         value.practiceMode === 'score' ||
+        value.practiceMode === 'breath' ||
         value.practiceMode === 'free'
           ? value.practiceMode
           : 'single',
       scaleRootMidi: clamp(
         Math.round(Number(value.scaleRootMidi) || 60),
-        48,
+        43,
         72,
       ),
-      scaleType:
-        value.scaleType === 'minor' || value.scaleType === 'pentatonic'
-          ? value.scaleType
-          : 'major',
+      scaleType: SCALE_TYPE_OPTIONS.find(type => type === value.scaleType) ?? 'major',
+      // 旧版已保存的音阶设置对应完整音阶。
+      scalePattern: PATTERN_OPTIONS.find(pattern => pattern === value.scalePattern)
+        ?? (value.scaleType ? 'full' : DEFAULT_SETTINGS.scalePattern),
+      scaleBpm: TEMPO_OPTIONS.find(bpm => bpm === value.scaleBpm) ?? DEFAULT_SETTINGS.scaleBpm,
       scaleDirection:
         value.scaleDirection === 'down' || value.scaleDirection === 'updown'
           ? value.scaleDirection
