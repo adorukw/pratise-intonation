@@ -2,9 +2,10 @@
 
 ## 功能
 
-- 四种练习模式：**单音 / 音阶 / MIDI / 自由**
+- 五种练习模式：**单音 / 音阶 / MIDI / 自由 / 气息**
 - 单音：点击虚拟琴键或随机出题，播放目标音的参考音
-- 音阶：选择根音、大调/自然小调/五声音阶、上行/下行/上下行，跟着目标轨迹连续唱
+- 音阶：六种练习音型，可切换大调、自然小调、和声小调或五声音阶，支持三个方向、半音移调、50–120 BPM 和免麦试听
+- 气息：钢琴带练支持 2/4、3/4、4/4 拍，自选练声字、预备拍、分句换气和逐轮移调。基础呼吸支持自然呼吸、均匀送气、轻声哼鸣
 - MIDI：读取单旋律 MIDI，内置《天龙八部之宿敌》《世末歌者》，也支持导入本地 `.mid` / `.midi`
 - MIDI 曲库：顶部下拉列表切换内置曲目，当前选择会保存在本机
 - MIDI 整体移调：支持 -24 到 +24 半音，播放、目标音、钢琴卷轴和评分同步变化
@@ -42,15 +43,35 @@ npm run build    # 类型检查 + 生产构建
 npm run preview  # 预览生产构建
 ```
 
-打开终端提示的地址（默认 `http://localhost:5173`）。麦克风需要 **localhost 或 HTTPS** 才能使用。
+直接开发时打开 [http://127.0.0.1:5174/pratise-intonation/](http://127.0.0.1:5174/pratise-intonation/)。5173 留给 AdoruWorld。音准练习固定使用 5174，端口被占用时会报错。麦克风需要本机回环地址或 HTTPS。
 
 建议使用较新的 Chrome / Edge / Safari；需要浏览器支持 Web Audio、`getUserMedia` 和 `color-mix()`。
+
+### 通过 Nginx 自动切换开发版和静态版
+
+沿用博客的 SSH 转发（本机 18080 → 服务器 127.0.0.1:80），浏览器始终打开 [音准练习](http://127.0.0.1:18080/pratise-intonation/)。在服务器上运行 `npm run dev` 后刷新即可开发，按 Ctrl+C 停止后刷新即可查看上次发布的静态版。外部直接连接 Nginx 的访客始终看到静态版。
+
+首次配置时，在服务器的项目根目录执行一次。这个[补丁](deploy/webapps.patch)只修改现有 `webapps` 的音准练习配置，并将原文件备份为 `webapps.orig`。
+
+```bash
+sudo patch --backup --forward --fuzz=0 /etc/nginx/sites-available/webapps < deploy/webapps.patch &&
+  sudo /usr/sbin/nginx -t &&
+  sudo systemctl reload nginx
+```
+
+Nginx 会保留 `/pratise-intonation/` 前缀，将本机和 SSH 转发的请求代理到 5174，连接失败时回退到 `/var/www/pratise-intonation/index.html`。请将 5174 留给本项目。启动或停止 Vite 都不需要重载 Nginx。
+
+要更新静态版，在项目根目录执行以下命令。
+
+```bash
+npm run build && sudo install -m 0644 dist/index.html /var/www/pratise-intonation/index.html
+```
 
 ## 使用
 
 1. 戴上耳机（重要：避免参考音被麦克风拾取）。
-2. 允许浏览器使用麦克风。
-3. 在顶部选择 **单音 / 音阶 / MIDI / 自由**。
+2. 跟唱检测时允许浏览器使用麦克风。气息练习和试听无需授权。
+3. 在顶部选择 **单音 / 音阶 / MIDI / 自由 / 气息**。
 4. 第一次使用可以点击右上角的 **指南**，里面有完整的使用说明和声乐训练路线。
 
 ### 单音
@@ -59,7 +80,28 @@ npm run preview  # 预览生产构建
 
 ### 音阶
 
-选择根音、音阶类型和方向，点击「开始唱音阶」。先听一遍参考，再从第一个音开始跟着蓝色目标轨迹连续唱。评分会给出整体分数和逐音结果。
+第一次可以选「三音热身 · 大调 · 上下行」，点「试听音阶」。如果太高，按 − 降半音。如果太低，按 + 升半音。根音范围为 G2–C5。点击「开始唱音阶」，听完示范，等出现「等待发声」再从第一个音跟唱。每个音一拍，尾音至少 1.2 秒。跟不上时试试 60 BPM。
+
+| 音型 | 大调上行示例（以 C4 为根音） | 练习重点 |
+| --- | --- | --- |
+| 三音热身 | do re mi | 轻轻哼唱，找到合适的高度 |
+| 五音连唱 | do re mi fa sol | 用一个元音连起来 |
+| 三和弦 | do mi sol | 听清跳到下一个音的距离 |
+| 隔音跳进 | do mi · re fa · mi sol | 每两个音一组，留意每组的起音 |
+| 八度琶音 | do mi sol 高音 do | 先试听，唱起来费力就降低根音 |
+| 完整音阶 | do re mi fa sol la xi do | 先分开练上行和下行 |
+
+选择「上下行」会折返到起音。练完看逐音结果，先重听偏差较大的换音。五音连唱取所选音阶的前五个音。自然小调和和声小调的区别在第七级，选择完整音阶能听到。
+
+### 气息
+
+「气息 → 钢琴带练」里先选「三音开口」，点「试听一遍」。再点「开始跟唱」，数完预备拍，跟着钢琴唱亮起的字。粉色格留给换气。可以输入老师指定的练声字，调整起始调、速度、轮数和每轮移调。详细说明见[气息与钢琴带练](docs/4_气息与钢琴带练.md)。
+
+点「气息 → 基础呼吸」，先试一轮自然呼吸。圆圈变大时轻轻吸气，变小时呼气。再试「均匀送气」发轻轻的「嘘」声，或选「轻声哼鸣」用舒服的音高哼「嗯」。吸气和呼气之间不屏气，轮间留 6 秒自然呼吸。节奏和轮数仅供参考，气不够时随时换气，头晕或不舒服时请停止。
+
+切到后台或打开指南、设置会暂停计时。继续时先留出准备时间。气息页会释放已有的麦克风，提供节奏引导和自查提示，不记录音频或评分。
+
+练习设计参考了 [Jeannie Gagné 的五音练习](https://www.jeanniegagne.com/vocal-workouts)、[NHS Fife 发声热身指南](https://www.nhsfife.org/media/2nbof9i2/voice-warm-up-exercises-written.pdf)及 [Royal Papworth 呼吸练习说明](https://www.royalpapworth.nhs.uk/application/files/9316/6792/7737/PI-163-Breathing-exercises-to-support-speech-A4.pdf)。
 
 ### MIDI
 
@@ -104,4 +146,4 @@ npm run preview  # 预览生产构建
 
 > TimGM6mb SoundFont 的授权为 GPL-2；如果要公开发布，请确认整体许可证是否兼容。
 
-详细设计见 [`docs/intonation-practice-design.md`](docs/intonation-practice-design.md)。
+详细设计见 [`docs/1_intonation-practice-design.md`](docs/1_intonation-practice-design.md)。
