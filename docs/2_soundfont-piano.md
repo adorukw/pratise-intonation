@@ -1,6 +1,6 @@
 # SoundFont 钢琴音色实现原理
 
-本文说明 Intone 当前如何加载 `src/assets/soundfonts/TimGM6mb.sf2`，并在浏览器里播放钢琴音色。
+以下前端路径相对于 `client/`。本文说明 Intone 当前如何加载 `src/assets/soundfonts/TimGM6mb.sf2`，并在浏览器里播放钢琴音色。
 
 相关文件：
 

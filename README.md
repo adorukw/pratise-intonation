@@ -33,39 +33,15 @@
 
 Vue 3 + TypeScript + Vite + Web Audio API + pitchy（MPM 音高检测）+ @tonejs/midi（MIDI 解析）+ spessasynth_lib（SF2 合成）+ Canvas 2D。
 
-## 开发
+## 开发与发布
 
-```bash
-npm install
-npm run dev      # 开发服务器
-npm test         # 领域逻辑单元测试
-npm run build    # 类型检查 + 生产构建
-npm run preview  # 预览生产构建
-```
+在项目根目录执行。首次安装用 `make install`，日常用 `make dev`。已运行的正式 API 会被复用，按 Ctrl+C 只停止本次启动的进程。`make test` 跑检查，`make build` 只构建，`make deploy` 构建并发布，随后由用户级 systemd 托管。用 `make status`、`make logs`、`make restart` 排查问题。
 
-直接开发时打开 [http://127.0.0.1:5174/pratise-intonation/](http://127.0.0.1:5174/pratise-intonation/)。5173 留给 AdoruWorld。音准练习固定使用 5174，端口被占用时会报错。麦克风需要本机回环地址或 HTTPS。
+命令依赖上一级的公共 Makefile 和 `webapps/`。本机首次换端口、后台启停和 SSH 转发见[工作区指南](../README.md)。
 
-建议使用较新的 Chrome / Edge / Safari；需要浏览器支持 Web Audio、`getUserMedia` 和 `color-mix()`。
+Vue 前端及音频素材在 `client/`。FastAPI 后端在 `server/`，提供[健康检查](http://127.0.0.1:8000/api/health)。麦克风采集、分析和练习记录都留在浏览器，离线单文件仍可用。
 
-### 通过 Nginx 自动切换开发版和静态版
-
-沿用博客的 SSH 转发（本机 18080 → 服务器 127.0.0.1:80），浏览器始终打开 [音准练习](http://127.0.0.1:18080/pratise-intonation/)。在服务器上运行 `npm run dev` 后刷新即可开发，按 Ctrl+C 停止后刷新即可查看上次发布的静态版。外部直接连接 Nginx 的访客始终看到静态版。
-
-首次配置时，在服务器的项目根目录执行一次。这个[补丁](deploy/webapps.patch)只修改现有 `webapps` 的音准练习配置，并将原文件备份为 `webapps.orig`。
-
-```bash
-sudo patch --backup --forward --fuzz=0 /etc/nginx/sites-available/webapps < deploy/webapps.patch &&
-  sudo /usr/sbin/nginx -t &&
-  sudo systemctl reload nginx
-```
-
-Nginx 会保留 `/pratise-intonation/` 前缀，将本机和 SSH 转发的请求代理到 5174，连接失败时回退到 `/var/www/pratise-intonation/index.html`。请将 5174 留给本项目。启动或停止 Vite 都不需要重载 Nginx。
-
-要更新静态版，在项目根目录执行以下命令。
-
-```bash
-npm run build && sudo install -m 0644 dist/index.html /var/www/pratise-intonation/index.html
-```
+打开[开发版](http://127.0.0.1:5173/pratise-intonation/)或 [SSH 转发入口](http://127.0.0.1:18080/pratise-intonation/)。开发代理和 Nginx 都把 `/pratise-intonation/api/` 转给 8000。麦克风需要本机回环地址或 HTTPS，浏览器需支持 Web Audio、`getUserMedia` 和 `color-mix()`。
 
 ## 使用
 
@@ -142,7 +118,7 @@ npm run build && sudo install -m 0644 dist/index.html /var/www/pratise-intonatio
 - `N` 或 `→`：下一题（单音模式）
 - `Esc`：取消监听 / 关闭设置
 
-`npm run build` 会通过 `vite-plugin-singlefile` 生成单文件 `dist/index.html`。当前包含 TimGM6mb SoundFont 和 AudioWorklet 处理器，构建体积约 9.2MB（gzip 约 6.2MB）。
+`make build` 会通过 `vite-plugin-singlefile` 生成单文件 `client/dist/index.html`。当前包含 TimGM6mb SoundFont 和 AudioWorklet 处理器，构建体积约 9.2MB（gzip 约 6.2MB）。
 
 > TimGM6mb SoundFont 的授权为 GPL-2；如果要公开发布，请确认整体许可证是否兼容。
 

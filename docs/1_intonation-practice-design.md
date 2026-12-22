@@ -1418,15 +1418,7 @@ chrome --use-fake-ui-for-media-stream \
 
 ## 附录 B：最小启动命令
 
-```bash
-npm create vite@latest . -- --template vue-ts
-npm install
-npm install pitchy
-npm run dev
-```
-
-> 如果当前目录已有文件，`npm create vite` 会提示是否覆盖，注意不要误删 `READEME.md` 和 `docs/`。
-> 仓库中的实际实现使用 Vite 7（避免部分环境下 Vite 8 / Rolldown 原生绑定的兼容问题）。
+在项目目录运行 `make install` 和 `make dev`。下文及设计示例中的前端路径均相对 `client/`。实际启动与部署见 [README](../README.md)。
 
 ---
 
