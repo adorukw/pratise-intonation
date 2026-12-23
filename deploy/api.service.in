@@ -1,0 +1,13 @@
+[Unit]
+Description=Webapps pratise-intonation api
+
+[Service]
+Type=exec
+WorkingDirectory=@ROOT@/server
+ExecStart="@ROOT@/server/.venv/bin/python" "-m" "uvicorn" "app.main:app" "--host" "127.0.0.1" "--port" "8000"
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=20
+
+[Install]
+WantedBy=default.target
