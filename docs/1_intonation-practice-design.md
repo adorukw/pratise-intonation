@@ -1172,6 +1172,7 @@ pratise-intonation/
 ├── server/
 │   ├── app/main.py         FastAPI 入口与健康检查
 │   └── tests/              接口检查
+├── deploy/                 本站 Nginx、systemd 和发布工具
 ├── references/             音频接口和音高检测参考资料
 └── docs/                   使用与设计说明
 ```
