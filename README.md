@@ -1,6 +1,6 @@
 # 音准练习 Intone
 
-[项目协作约定](AGENTS.md) · [工作区架构规范](../docs/1_Web项目架构规范.md)
+[外部参考](references/README.md) · [项目协作约定](AGENTS.md) · [工作区架构规范](../docs/1_Web项目架构规范.md)
 
 用麦克风练习单音、音阶、MIDI 跟唱和气息。音高分析在浏览器中完成。
 

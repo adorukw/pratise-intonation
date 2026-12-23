@@ -14,3 +14,6 @@ __pycache__/
 !.env.example
 .ruff_cache/
 *.tsbuildinfo
+
+# 仅本机使用的外部参考资料
+/references/local/
