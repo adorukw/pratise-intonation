@@ -1,12 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { parseMidiBuffer } from './midi';
+import { parseMidiBuffer } from '../../src/domain/midi';
 
 function readFixture(
   file = 'tianlong-babu.mid',
 ): ArrayBuffer {
   const buffer = readFileSync(
-    new URL(`../assets/midi/${file}`, import.meta.url),
+    new URL(`../../src/assets/midi/${file}`, import.meta.url),
   );
   return buffer.buffer.slice(
     buffer.byteOffset,

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { loadSettings, saveSettings } from './settings';
+import { loadSettings, saveSettings } from '../../src/domain/settings';
 
 describe('practice preferences', () => {
   afterEach(() => vi.unstubAllGlobals());

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { makeVocalRound, splitSyllables, VOCALISES } from './vocalise';
+import { makeVocalRound, splitSyllables, VOCALISES } from '../../src/domain/vocalise';
 
 describe('钢琴带练', () => {
   it.each(VOCALISES)('$name 的预备拍和乐句按整小节对齐，换气时只有低音拍点', lesson => {

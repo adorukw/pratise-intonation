@@ -3,8 +3,8 @@ import {
   findNoteIndex,
   makeScaleScore,
   totalDuration,
-} from './score';
-import type { ScoreNote } from './types';
+} from '../../src/domain/score';
+import type { ScoreNote } from '../../src/domain/types';
 
 describe('scale generation', () => {
   it('generates a C major scale with absolute start times', () => {

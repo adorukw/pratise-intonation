@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getVoiceProfile } from './SolfegeVoice';
+import { getVoiceProfile } from '../../src/audio/SolfegeVoice';
 
 describe('SolfegeVoice profiles', () => {
   it('maps the seven natural notes to distinct consonants and vowels', () => {

@@ -6,7 +6,7 @@ import type {
   SequenceTone,
 } from '../domain/types';
 import { playSolfegeVoice } from './SolfegeVoice';
-import soundFontUrl from '../../assets/soundfonts/TimGM6mb.sf2?url';
+import soundFontUrl from '../assets/soundfonts/TimGM6mb.sf2?url';
 import workletProcessorSource from 'spessasynth_lib/dist/spessasynth_processor.min.js?raw';
 
 interface VoiceStopHandle {

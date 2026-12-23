@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { summarizeFreePractice } from './free';
-import type { PitchFrame } from './types';
+import { summarizeFreePractice } from '../../src/domain/free';
+import type { PitchFrame } from '../../src/domain/types';
 
 function voiced(
   wallT: number,
