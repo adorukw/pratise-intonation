@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { parseMidiBuffer } from '../../src/domain/midi';
+import { parseMidiBuffer } from '../../src/modules/practice/domain/midi';
 
 function readFixture(
   file = 'tianlong-babu.mid',

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { solfegeForMidi, solfegeForPitchClass } from '../../src/domain/solfege';
+import { solfegeForMidi, solfegeForPitchClass } from '../../src/modules/practice/domain/solfege';
 
 describe('solfege', () => {
   it('maps natural notes to fixed-do solfege', () => {

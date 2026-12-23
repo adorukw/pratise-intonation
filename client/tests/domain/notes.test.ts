@@ -5,7 +5,7 @@ import {
   midiToHz,
   midiToName,
   wrapCents,
-} from '../../src/domain/notes';
+} from '../../src/modules/practice/domain/notes';
 
 describe('notes', () => {
   it('converts A4 between MIDI and Hz', () => {

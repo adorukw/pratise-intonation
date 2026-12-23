@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { midiToHz } from '../../src/domain/notes';
-import { evaluateAttempt, evaluateSequence } from '../../src/domain/scoring';
-import type { PitchFrame, ScoreNote } from '../../src/domain/types';
+import { midiToHz } from '../../src/modules/practice/domain/notes';
+import { evaluateAttempt, evaluateSequence } from '../../src/modules/practice/domain/scoring';
+import type { PitchFrame, ScoreNote } from '../../src/modules/practice/domain/types';
 
 function framesAtCents(
   cents: number,

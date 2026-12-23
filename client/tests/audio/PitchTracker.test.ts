@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PitchTracker } from '../../src/audio/PitchTracker';
+import { PitchTracker } from '../../src/modules/practice/audio/PitchTracker';
 
 function raw(f0: number, index: number) {
   return {

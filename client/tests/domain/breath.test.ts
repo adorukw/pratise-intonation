@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BREATH_PACES, breathSteps } from '../../src/domain/breath';
+import { BREATH_PACES, breathSteps } from '../../src/modules/practice/domain/breath';
 
 describe('breath coaching', () => {
   it('opens with preparation and ends with the last exhale', () => {

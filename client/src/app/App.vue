@@ -6,30 +6,30 @@ import {
   ref,
   watch,
 } from 'vue';
-import PianoCoach from './components/PianoCoach.vue';
-import BreathPractice from './components/BreathPractice.vue';
-import ScaleControls from './components/ScaleControls.vue';
-import GuidePage from './components/GuidePage.vue';
-import HistoryCard from './components/HistoryCard.vue';
-import PianoKeyboard from './components/PianoKeyboard.vue';
-import PitchTrack from './components/PitchTrack.vue';
-import ResultCard from './components/ResultCard.vue';
-import ScoreTrack from './components/ScoreTrack.vue';
-import SequenceResultCard from './components/SequenceResultCard.vue';
-import SettingsPanel from './components/SettingsPanel.vue';
-import TunerGauge from './components/TunerGauge.vue';
-import { usePracticeSession } from './composables/usePracticeSession';
+import PianoCoach from '../modules/practice/components/PianoCoach.vue';
+import BreathPractice from '../modules/practice/components/BreathPractice.vue';
+import ScaleControls from '../modules/practice/components/ScaleControls.vue';
+import GuidePage from '../modules/practice/components/GuidePage.vue';
+import HistoryCard from '../modules/practice/components/HistoryCard.vue';
+import PianoKeyboard from '../modules/practice/components/PianoKeyboard.vue';
+import PitchTrack from '../modules/practice/components/PitchTrack.vue';
+import ResultCard from '../modules/practice/components/ResultCard.vue';
+import ScoreTrack from '../modules/practice/components/ScoreTrack.vue';
+import SequenceResultCard from '../modules/practice/components/SequenceResultCard.vue';
+import SettingsPanel from '../modules/practice/components/SettingsPanel.vue';
+import TunerGauge from '../modules/practice/components/TunerGauge.vue';
+import { usePracticeSession } from '../modules/practice/composables/usePracticeSession';
 import {
   formatCents,
   formatHz,
   midiToName,
   midiToTarget,
-} from './domain/notes';
-import { loadSettings, saveSettings } from './domain/settings';
-import { solfegeForMidi } from './domain/solfege';
-import type { PracticeMode, TargetNote } from './domain/types';
-import tianlongMidiUrl from './assets/midi/tianlong-babu.mid?url';
-import shimoMidiUrl from './assets/midi/shimo-gezhe.mid?url';
+} from '../modules/practice/domain/notes';
+import { loadSettings, saveSettings } from '../modules/practice/domain/settings';
+import { solfegeForMidi } from '../modules/practice/domain/solfege';
+import type { PracticeMode, TargetNote } from '../modules/practice/domain/types';
+import tianlongMidiUrl from '../assets/midi/tianlong-babu.mid?url';
+import shimoMidiUrl from '../assets/midi/shimo-gezhe.mid?url';
 
 interface MidiLibraryEntry {
   id: string;
