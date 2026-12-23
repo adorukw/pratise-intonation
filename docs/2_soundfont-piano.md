@@ -4,11 +4,11 @@
 
 相关文件：
 
-- `src/audio/AudioEngine.ts`
-- `src/composables/usePracticeSession.ts`
-- `src/domain/types.ts`
-- `src/domain/settings.ts`
-- `src/components/SettingsPanel.vue`
+- `src/modules/practice/audio/AudioEngine.ts`
+- `src/modules/practice/composables/usePracticeSession.ts`
+- `src/modules/practice/domain/types.ts`
+- `src/modules/practice/domain/settings.ts`
+- `src/modules/practice/components/SettingsPanel.vue`
 - `src/assets/soundfonts/TimGM6mb.sf2`
 - `vite.config.ts`
 
@@ -92,10 +92,10 @@ Vite 构建
 
 ### 3.1 引入 SF2
 
-`src/audio/AudioEngine.ts`：
+`src/modules/practice/audio/AudioEngine.ts`：
 
 ```ts
-import soundFontUrl from '../assets/soundfonts/TimGM6mb.sf2?url';
+import soundFontUrl from '../../../assets/soundfonts/TimGM6mb.sf2?url';
 ```
 
 Vite 会把 `.sf2` 转换成资源 URL。

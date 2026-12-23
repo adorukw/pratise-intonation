@@ -17,5 +17,5 @@
 
 ## 本项目约定
 
-- Vue 源码和音频资源放 `client/src/`。测试在 `client/tests/` 下按 audio、domain 等模块组织，直接引用已有素材。
+- Vue 入口在 `client/src/app/`，练习业务在 `client/src/modules/practice/`，音频资源在 `client/src/assets/`，全局样式在 `client/src/styles/`。测试在 `client/tests/` 下按 audio、domain 等模块组织，直接引用已有素材。
 - 麦克风采集、音高分析和练习记录留在浏览器。修改音频或资源路径时兼顾开发页和离线单文件。FastAPI 入口是 `server/app/main.py`。

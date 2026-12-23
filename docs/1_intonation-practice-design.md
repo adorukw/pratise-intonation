@@ -1086,7 +1086,7 @@ export class AudioEngine {
 
 ### 8.3 练习会话 composable（思路）
 
-实际实现见 `src/composables/usePracticeSession.ts`，核心结构：
+实际实现见 `src/modules/practice/composables/usePracticeSession.ts`，核心结构：
 
 ```ts
 export function usePracticeSession(settings: Ref<Settings>) {
@@ -1162,11 +1162,15 @@ export function saveSettings(settings: Settings) {
 pratise-intonation/
 ├── client/
 │   ├── src/
-│   │   ├── audio/          麦克风、音高跟踪、参考音和唱名合成
-│   │   ├── assets/         唯一的 MIDI 与 SoundFont 素材目录
-│   │   ├── composables/    练习会话与状态切换
-│   │   ├── domain/         音阶、评分、MIDI 解析和设置
-│   │   └── components/     琴键、音准表和练习界面
+│   │   ├── app/            Vue 入口与页面组合
+│   │   ├── modules/
+│   │   │   └── practice/   音准练习模块
+│   │   │       ├── audio/        麦克风、音高跟踪、参考音和唱名合成
+│   │   │       ├── composables/  练习会话与状态切换
+│   │   │       ├── domain/       音阶、评分、MIDI 解析和设置
+│   │   │       └── components/   琴键、音准表和练习界面
+│   │   ├── styles/         全局样式
+│   │   └── assets/         唯一的 MIDI 与 SoundFont 素材目录
 │   ├── tests/              按 audio 和 domain 分组
 │   └── vite.config.ts      开发代理和单文件构建
 ├── server/
