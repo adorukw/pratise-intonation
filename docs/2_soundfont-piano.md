@@ -95,7 +95,7 @@ Vite 构建
 `src/audio/AudioEngine.ts`：
 
 ```ts
-import soundFontUrl from '../../assets/soundfonts/TimGM6mb.sf2?url';
+import soundFontUrl from '../assets/soundfonts/TimGM6mb.sf2?url';
 ```
 
 Vite 会把 `.sf2` 转换成资源 URL。

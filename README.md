@@ -1,4 +1,23 @@
-> 这是一个用来练习音准的工具
+# 音准练习 Intone
+
+[项目协作约定](AGENTS.md) · [工作区架构规范](../docs/1_Web项目架构规范.md)
+
+用麦克风练习单音、音阶、MIDI 跟唱和气息。音高分析在浏览器中完成。
+
+## 快速启动
+
+在项目根目录使用工作区的 [Make 命令](../README.md)。`client/` 存放前端，`server/` 存放后端，`docs/` 收录设计和操作说明。
+
+```bash
+make install   # 首次安装或更新依赖
+make dev       # 本地开发，Ctrl+C 退出
+```
+
+`make dev` 会复用正在运行的正式 API。用 `make test` 检查，`make build` 构建，`make deploy` 发布并重启后台服务。
+
+Vue 前端及音频素材在 `client/`。FastAPI 后端在 `server/`，提供[健康检查](http://127.0.0.1:8000/api/health)。麦克风采集、分析和练习记录都留在浏览器，离线单文件仍可用。
+
+打开[开发版](http://127.0.0.1:5173/pratise-intonation/)或 [SSH 转发入口](http://127.0.0.1:18080/pratise-intonation/)。开发代理和 Nginx 都把 `/pratise-intonation/api/` 转给 8000。麦克风需要本机回环地址或 HTTPS，浏览器需支持 Web Audio、`getUserMedia` 和 `color-mix()`。
 
 ## 功能
 
@@ -32,16 +51,6 @@
 ## 技术栈
 
 Vue 3 + TypeScript + Vite + Web Audio API + pitchy（MPM 音高检测）+ @tonejs/midi（MIDI 解析）+ spessasynth_lib（SF2 合成）+ Canvas 2D。
-
-## 开发与发布
-
-在项目根目录执行。首次安装用 `make install`，日常用 `make dev`。已运行的正式 API 会被复用，按 Ctrl+C 只停止本次启动的进程。`make test` 跑检查，`make build` 只构建，`make deploy` 构建并发布，随后由用户级 systemd 托管。用 `make status`、`make logs`、`make restart` 排查问题。
-
-命令依赖上一级的公共 Makefile 和 `webapps/`。本机首次换端口、后台启停和 SSH 转发见[工作区指南](../README.md)。
-
-Vue 前端及音频素材在 `client/`。FastAPI 后端在 `server/`，提供[健康检查](http://127.0.0.1:8000/api/health)。麦克风采集、分析和练习记录都留在浏览器，离线单文件仍可用。
-
-打开[开发版](http://127.0.0.1:5173/pratise-intonation/)或 [SSH 转发入口](http://127.0.0.1:18080/pratise-intonation/)。开发代理和 Nginx 都把 `/pratise-intonation/api/` 转给 8000。麦克风需要本机回环地址或 HTTPS，浏览器需支持 Web Audio、`getUserMedia` 和 `color-mix()`。
 
 ## 使用
 

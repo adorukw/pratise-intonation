@@ -1156,55 +1156,23 @@ export function saveSettings(settings: Settings) {
 
 ---
 
-## 9. 项目结构建议
+## 9. 项目结构
 
 ```text
-practise-intonation/
-├─ docs/
-│  └─ intonation-practice-design.md   # 本文档
-├─ public/                           # 可选：图标、进阶 AudioWorklet 资源
-│  └─ worklets/
-│     └─ pitch-processor.js
-├─ src/
-│  ├─ audio/
-│  │  ├─ AudioEngine.ts              # AudioContext、麦克风、参考音、检测循环
-│  │  ├─ SolfegeVoice.ts             # 共振峰合成唱名提示音
-│  │  ├─ SolfegeVoice.test.ts
-│  │  ├─ PitchTracker.ts             # 门限、八度修正、中值滤波
-│  │  └─ PitchTracker.test.ts
-│  ├─ composables/
-│  │  └─ usePracticeSession.ts       # 状态机、起音检测、评分、历史
-│  ├─ domain/
-│  │  ├─ notes.ts                    # Hz/MIDI/音名/音分
-│  │  ├─ score.ts                    # 音阶生成、绝对时间曲谱模型
-│  │  ├─ midi.ts                     # MIDI 解析、单旋律校验、去前导空白
-│  │  ├─ solfege.ts                  # 固定唱名 do re mi…
-│  │  ├─ scoring.ts                  # 单音/序列评分与等级
-│  │  ├─ settings.ts                 # 默认设置与持久化
-│  │  ├─ types.ts                    # 领域类型
-│  │  ├─ notes.test.ts
-│  │  ├─ score.test.ts
-│  │  ├─ solfege.test.ts
-│  │  └─ scoring.test.ts
-│  ├─ components/
-│  │  ├─ TunerGauge.vue
-│  │  ├─ PitchTrack.vue
-│  │  ├─ ScoreTrack.vue              # 钢琴卷轴目标音 + 演唱曲线
-│  │  ├─ PianoKeyboard.vue
-│  │  ├─ ResultCard.vue
-│  │  ├─ SequenceResultCard.vue
-│  │  ├─ MIDI 曲谱工具栏（App 内）
-│  │  ├─ GuidePage.vue
-│  │  ├─ HistoryCard.vue
-│  │  └─ SettingsPanel.vue
-│  ├─ App.vue
-│  ├─ main.ts
-│  ├─ style.css
-│  └─ env.d.ts
-├─ index.html
-├─ package.json
-├─ tsconfig.json
-└─ vite.config.ts
+pratise-intonation/
+├── client/
+│   ├── src/
+│   │   ├── audio/          麦克风、音高跟踪、参考音和唱名合成
+│   │   ├── assets/         唯一的 MIDI 与 SoundFont 素材目录
+│   │   ├── composables/    练习会话与状态切换
+│   │   ├── domain/         音阶、评分、MIDI 解析和设置
+│   │   └── components/     琴键、音准表和练习界面
+│   ├── tests/              按 audio 和 domain 分组
+│   └── vite.config.ts      开发代理和单文件构建
+├── server/
+│   ├── app/main.py         FastAPI 入口与健康检查
+│   └── tests/              接口检查
+└── docs/                   使用与设计说明
 ```
 
 ---
